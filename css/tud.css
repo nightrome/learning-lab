@@ -56,6 +56,8 @@ a { color: var(--accent2); }
 .logo img[hidden], .logo .mark[hidden] { display: none; }
 .logo .mark { font-weight: 700; letter-spacing: .02em; padding: 2px 8px; border: 2px solid currentColor; }
 .bar .site { font: 500 17px var(--head); white-space: nowrap; padding-left: 16px; border-left: 1px solid var(--bar-line); }
+/* The flame sits above the wordmark, so the logo's visual center is 25% of its height below the image center (wordmark center at 75%, 32 px logo: 8 px). Align the site name and crumb with the wordmark. */
+.bar.has-logo .site, .bar.has-logo .crumb { position: relative; top: 8px; }
 :root[data-theme="white"] .bar .site { border-left-color: #d0d0d0; }
 :root[data-theme="whitebar"] .bar .site, :root[data-theme="black"] .bar .site { border-left-color: #3a3a3a; }
 .bar .crumb { opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }

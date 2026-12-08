@@ -75,7 +75,7 @@
       (prev !== undefined ? '<nav class="nav" aria-label="Concepts"><a href="' + (prev || '#') + '" aria-label="Previous concept"' + (prev ? '' : ' aria-disabled="true"') + '>&larr;</a>' +
         '<a href="' + (next || '#') + '" aria-label="Next concept"' + (next ? '' : ' aria-disabled="true"') + '>&rarr;</a></nav>' : '') + '</div>';
     const img = b.querySelector('img'), mark = b.querySelector('.mark');
-    img.onload = () => { img.hidden = false; mark.hidden = true; };
+    img.onload = () => { img.hidden = false; mark.hidden = true; b.classList.add('has-logo'); };
     img.classList.add('tud-logo'); img.src = logoSrc();
     return b;
   }
