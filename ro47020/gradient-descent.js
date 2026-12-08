@@ -35,8 +35,6 @@
   });
   function setExact(s, v, text) { s.set(v, true); s.el.querySelector('output').innerHTML = text; }
   function setEta(v) { eta = v; setExact(sEta, Math.log10(v), fEta(v)); }
-  const effMu = () => (opt === 'momentum' ? mu : 0);
-  const rateOK = () => prob.mode === 'quad' && opt !== 'adam' && !isFinite(B);   // closed-form rate: quadratic, full batch, GD or momentum
 
   /* ---------- contour lines ---------- */
   const LEVELS = Array.from({ length: 15 }, (_, k) => 4 * Math.pow(0.5, k));
@@ -58,13 +56,19 @@
   const W2S = (x, y) => [BOX.x + (x + 2) * S, BOX.y + (2 - y) * S];
   const S2W = (sx, sy) => [(sx - BOX.x) / S - 2, 2 - (sy - BOX.y) / S];
   const AX = { x: 540, y: 60, w: 430, h: 340 };
+  const SUP = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+  const pow10 = (v) => { const e = Math.round(Math.log10(v)); return e === 0 ? '1' : '10' + String(e).split('').map((c) => SUP[c]).join(''); };
 
   const view = P.canvas(1000, 460, (g) => {
-    const quad = prob.mode === 'quad', lams = M.lambdas(prob);
-    const items = [{ label: 'path', color: C.accent, kind: 'line' }, { label: 'current iterate', color: C.hi, kind: 'dot' }, { label: 'minimum', color: C.good, kind: 'dot' }];
-    if (rateOK()) items.push({ label: 'rate ρ²ᵏ L₀', color: C.q, kind: 'dash' });
-    items.push({ label: 'L = 10⁻⁴', color: C.ink2, kind: 'dash' });
-    TUD.legend(g, 16, 16, items);
+    const quad = prob.mode === 'quad';
+    TUD.legend(g, 16, 16, [
+      { label: 'lines of equal loss', color: TUD.a(C.ink2, 0.6), kind: 'line' },
+      { label: 'start (drag)', color: C.accent, kind: 'dot' },
+      { label: 'steps of the optimizer', color: C.accent, kind: 'line' },
+      { label: 'current step', color: C.hi, kind: 'dot' },
+      { label: 'minimum', color: C.good, kind: 'ring' },
+      { label: 'target loss', color: C.ink2, kind: 'dash' },
+    ]);
 
     /* contour panel */
     g.save(); g.beginPath(); g.rect(BOX.x, BOX.y, BOX.w, BOX.h); g.clip();
@@ -77,8 +81,6 @@
       for (let k = 0; k < segs.length; k += 4) { const a = W2S(segs[k], segs[k + 1]), b = W2S(segs[k + 2], segs[k + 3]); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
       g.stroke();
     }
-    const mn = W2S(...M.minimum(prob));
-    g.fillStyle = C.good; g.beginPath(); g.arc(mn[0], mn[1], 5, 0, 7); g.fill();
     /* trajectory up to the current iterate */
     const path = run.path, n = Math.min(shown, path.length - 1);
     const noisy = isFinite(B);
@@ -88,32 +90,25 @@
     g.fillStyle = C.accent;
     if (!noisy) for (let k = 1; k < n; k++) { const [sx, sy] = W2S(path[k][0], path[k][1]); g.beginPath(); g.arc(sx, sy, 2.5, 0, 7); g.fill(); }
     if (n > 0) { const [sx, sy] = W2S(path[n][0], path[n][1]); g.shadowColor = C.hi; g.shadowBlur = C.glow; g.fillStyle = C.hi; g.beginPath(); g.arc(sx, sy, 5, 0, 7); g.fill(); g.shadowBlur = 0; }
+    /* the minimum as a ring on top, so it stays visible where the path and the current step reach it */
+    const mn = W2S(...M.minimum(prob));
+    g.strokeStyle = C.good; g.lineWidth = 2.5; g.beginPath(); g.arc(mn[0], mn[1], 8.5, 0, 7); g.stroke();
     g.restore();
     g.strokeStyle = C.line; g.lineWidth = 1; g.strokeRect(BOX.x + 0.5, BOX.y + 0.5, BOX.w - 1, BOX.h - 1);
-    const [hx, hy] = W2S(start[0], start[1]); TUD.handle(g, hx, hy, { active: n === 0 });
-    TUD.label(g, 'θ₁', BOX.x + BOX.w - 4, BOX.y + BOX.h + 9, { align: 'right' });
-    TUD.label(g, 'θ₂', BOX.x - 8, BOX.y + 8, { align: 'right' });
+    const [hx, hy] = W2S(start[0], start[1]); TUD.handle(g, hx, hy, { active: n === 0, color: C.accent });
+    TUD.label(g, 'Parameter θ₁', BOX.x + BOX.w - 4, BOX.y + BOX.h + 12, { align: 'right' });
+    TUD.label(g, 'Parameter θ₂', BOX.x + 6, BOX.y - 10);
 
     /* loss versus iteration */
     const last = run.L.length - 1, xmax = Math.max(20, Math.ceil(last / (last > 200 ? 100 : 10)) * (last > 200 ? 100 : 10));
-    const ax = TUD.axes(g, AX, { x: [0, xmax], y: [1e-6, 1e2], ylog: true, xlabel: 'iteration k', ylabel: 'L(θₖ) (log scale)', fy: (v) => '1e' + Math.round(Math.log10(v)) });
+    const ax = TUD.axes(g, AX, { x: [0, xmax], y: [1e-6, 1e2], ylog: true, xlabel: 'iteration', ylabel: 'loss L (log scale)', fy: pow10 });
     TUD.refLine(g, ax, TOL, {});
-    if (rateOK()) {
-      const rho = M.rho(lams, eta, effMu()), ks = [], ys = [];
-      /* the rate line ends where it meets the bottom axis (1e-6), like the loss curve */
-      for (let k = 0; k <= xmax; k += Math.max(1, xmax / 100)) {
-        const v = run.L[0] * Math.pow(rho, 2 * k);
-        if (v < 1e-6) { const kc = Math.log(1e-6 / run.L[0]) / (2 * Math.log(rho)); if (isFinite(kc) && kc > 0) { ks.push(kc); ys.push(1e-6); } break; }
-        ks.push(k); ys.push(Math.min(1e3, v));
-      }
-      TUD.plotLine(g, ax, ks, ys, { color: C.q, width: 1.5, dash: [5, 4] });
-    }
     const ks = [], ls = [];
     for (let k = 0; k <= n; k++) { ks.push(k); ls.push(Math.max(1e-6, Math.min(1e3, run.L[k]))); }
     TUD.plotLine(g, ax, ks, ls, { color: C.accent, width: isFinite(B) ? 1.2 : 2 });
     const yc = Math.max(1e-6, Math.min(1e2, run.L[n]));
     g.fillStyle = C.hi; g.beginPath(); g.arc(ax.X(n), ax.Y(yc), 4.5, 0, 7); g.fill();
-  }, { caption: 'loss contours with the optimizer path, and loss versus iteration', label: 'Contour lines of the loss with the optimizer path, and the loss versus iteration' });
+  }, { caption: 'optimizer steps and training loss', label: 'Left: lines of equal loss over the two parameters with the steps of the optimizer. Right: the loss after each iteration.' });
 
   TUD.drag(view, {
     hit: (x, y) => (x >= BOX.x && x <= BOX.x + BOX.w && y >= BOX.y && y <= BOX.y + BOX.h ? 'start' : null),
@@ -123,20 +118,14 @@
   function moveStart(x, y) { const [wx, wy] = S2W(x, y); start = [TUD.clamp(wx, -1.95, 1.95), TUD.clamp(wy, -1.95, 1.95)]; changed(); }
 
   const roK = P.readout('iteration');
-  const roL = P.readout('<i>L</i>');
-  const roHit = P.readout('iterations to <i>L</i> &lt; 10<sup>&minus;4</sup>');
-  const roTail = P.readout('mean <i>L</i>, last 100 iterations');
-  const roLim = P.readout('stability limit of &eta;');
-  const roRho = P.readout('contraction factor &rho;');
+  const roL = P.readout('loss <i>L</i>');
+  const roHit = P.readout('iterations to reach the target loss 10<sup>&minus;4</sup>');
   const sci = (v) => { if (!isFinite(v)) return '&infin;'; if (v === 0) return '0'; const e = Math.floor(Math.log10(Math.abs(v))); if (e >= -2 && e < 3) return TUD.fmt(v, 4); return TUD.fmt(v / Math.pow(10, e), 1) + '&times;10<sup>' + (e < 0 ? '&minus;' + -e : e) + '</sup>'; };
 
   function updateDom() {
-    const n = Math.min(shown, run.path.length - 1), lams = M.lambdas(prob), noisy = isFinite(B);
+    const n = Math.min(shown, run.path.length - 1), noisy = isFinite(B);
     roK(String(n)); roL(sci(run.L[n]));
-    roHit(run.diverged ? 'diverges' : noisy ? '&ndash;' : run.hit >= 0 ? String(run.hit) : '&gt; ' + MAXIT);
-    const tail = run.L.slice(-100); roTail(noisy && !run.diverged ? sci(tail.reduce((a, b) => a + b, 0) / tail.length) : '&ndash;');
-    roLim(opt === 'adam' ? '&ndash;' : TUD.fmt(M.limit(lams[0], effMu()), 2));
-    roRho(rateOK() ? TUD.fmt(M.rho(lams, eta, effMu()), 3) : '&ndash;');
+    roHit(run.diverged ? 'Diverges' : noisy ? 'Not reached (noisy)' : run.hit >= 0 ? String(run.hit) : 'More than ' + MAXIT);
   }
   function redrawAll() { updateDom(); view.redraw(); }
   function changed(geom) {
@@ -174,7 +163,7 @@
       a: 'Momentum steps along a running, exponentially decaying sum of past gradients instead of the current gradient alone. Across the valley the gradient changes sign every step, so these components cancel; along the valley they point the same way and add up, which enlarges the step there by up to 1/(1 &minus; &mu;). With &eta; = 1.9 the loss falls below 10<sup>&minus;4</sup> after 78 iterations without momentum and after 33 with &mu; = 0.8.',
       show: () => setup({ kappa: 50, eta: 1.9, opt: 'momentum', mu: 0.8, flash: [sOpt, sMu] }) },
     { q: 'Why is the training loss of mini-batch SGD noisy, and why does it stop decreasing above the minimum when the learning rate is fixed? Name two remedies.',
-      a: 'Each step uses the gradient of a random mini-batch, an unbiased but noisy estimate of the full gradient whose variance is proportional to 1/<i>B</i>. Near the minimum the true gradient is small and the noise dominates, so the parameters keep jumping around the minimum at a distance set by &eta; and <i>B</i> (in the figure the mean loss is about 0.1 for <i>B</i> = 8 and 0.012 for <i>B</i> = 64). Remedies: decrease the learning rate during training (a schedule), or use larger batches.',
+      a: 'Each step uses the gradient of a random mini-batch, an unbiased but noisy estimate of the full gradient whose variance is proportional to 1/<i>B</i>. Near the minimum the true gradient is small and the noise dominates, so the parameters keep jumping around the minimum at a distance set by &eta; and <i>B</i> (in the figure the loss stops falling and fluctuates around 10<sup>&minus;1</sup> for <i>B</i> = 8 and around 10<sup>&minus;2</sup> for <i>B</i> = 64). Remedies: decrease the learning rate during training (a schedule), or use larger batches.',
       show: () => setup({ kappa: 10, eta: 1, B: 8, flash: [sB] }) },
     { q: 'A colleague changes the loss from the mean over a batch of 100 samples to the sum, so all gradients become 100 times larger, and keeps the learning rate. What happens when training with SGD, and what with Adam?',
       a: 'SGD: every step becomes 100 times larger; a learning rate that was below the stability limit 2/&lambda;<sub>max</sub> is now likely above it, and training diverges unless &eta; is divided by 100. Adam: the first moment <i>m</i> and the root of the second moment &radic;<i>v</i> both grow by 100, so the update &eta; <i>m</i>/(&radic;<i>v</i> + &epsilon;) is unchanged. Adam normalizes the gradient per parameter, which makes it insensitive to the scale of the loss and of individual gradients.',

@@ -324,12 +324,13 @@
     g.stroke(); g.setLineDash([]);
     if (o.label) { if (o.vertical) TUD.label(g, o.label, ax.X(v) + 4, ax.r.y + 8, { color: o.color || C.ink2, size: 11 }); else TUD.label(g, o.label, ax.r.x + ax.r.w - 2, ax.Y(v) - 8, { color: o.color || C.ink2, size: 11, align: 'right' }); }
   };
-  /* legend row: items [{label, color, kind: 'line' | 'dash' | 'dot' | 'box'}] starting at (x, y) */
+  /* legend row: items [{label, color, kind: 'line' | 'dash' | 'dot' | 'ring' | 'box'}] starting at (x, y) */
   TUD.legend = function (g, x, y, items) {
     g.font = TUD.font(12);
     items.forEach((it) => {
       g.strokeStyle = g.fillStyle = it.color; g.lineWidth = 2;
       if (it.kind === 'dot') { g.beginPath(); g.arc(x + 6, y, 4, 0, 7); g.fill(); }
+      else if (it.kind === 'ring') { g.beginPath(); g.arc(x + 6, y, 4.5, 0, 7); g.stroke(); }
       else if (it.kind === 'box') { g.globalAlpha = 0.35; g.fillRect(x, y - 5, 12, 10); g.globalAlpha = 1; g.strokeRect(x + 0.5, y - 4.5, 11, 9); }
       else { g.setLineDash(it.kind === 'dash' ? [4, 3] : []); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 14, y); g.stroke(); g.setLineDash([]); }
       TUD.label(g, it.label, x + 19, y, { color: TUD.col.ink2 });
