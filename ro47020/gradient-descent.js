@@ -7,19 +7,22 @@
   });
 
   const START = [1.5, -1.5], MAXIT = 500, TOL = 1e-4;
-  const prob = { mode: 'quad', kappa: 10 };
-  let eta = 1, mu = 0, opt = 'gd', B = Infinity, start = START.slice(), run = null, shown = 0, acc = 0, playing = false, segs = null;
+  /* Default: eta = 1.8 lies between 1/lambda_max (exact step along the steep direction) and the stability limit 2/lambda_max, so every step overshoots across the valley: the typical zig-zag.
+     With eta = 1 the steep direction is removed in a single step and the path looks like a straight line, which is not what happens on real losses. */
+  const prob = { mode: 'quad', kappa: 30 };
+  const ETA0 = 1.8;
+  let eta = ETA0, mu = 0, opt = 'gd', B = Infinity, start = START.slice(), run = null, shown = 0, acc = 0, playing = false, segs = null;
 
   /* ---------- controls ---------- */
   const sMode = P.seg({ name: 'loss', value: 'quad', tip: 'Rosenbrock: a curved valley whose curvature changes along the path.',
     options: [{ v: 'quad', label: 'quadratic' }, { v: 'rosen', label: 'Rosenbrock' }], onPick: (v) => { prob.mode = v; changed(true); } });
   const sOpt = P.seg({ name: 'optimizer', value: opt, tip: 'GD: plain gradient descent (SGD with mini-batches). Adam: &beta;<sub>1</sub> = 0.9, &beta;<sub>2</sub> = 0.999. Switching sets a typical learning rate.',
     options: [{ v: 'gd', label: 'GD' }, { v: 'momentum', label: 'momentum' }, { v: 'adam', label: 'Adam' }],
-    onPick: (v) => { opt = v; setEta(v === 'adam' ? 0.1 : 1); if (v === 'momentum' && mu === 0) { mu = 0.8; setExact(sMu, mu, TUD.fmt(mu, 2)); } changed(); } });
+    onPick: (v) => { opt = v; setEta(v === 'adam' ? 0.1 : ETA0); if (v === 'momentum' && mu === 0) { mu = 0.8; setExact(sMu, mu, TUD.fmt(mu, 2)); } changed(); } });
   const sB = P.seg({ sym: '<i>B</i>', name: 'batch size', value: 'full', tip: 'Mini-batch gradient = full gradient + noise with standard deviation &prop; 1/&radic;<i>B</i>.',
     options: [1, 8, 64, { v: 'full', label: 'full' }], onPick: (v) => { B = v === 'full' ? Infinity : v; changed(); } });
   const fEta = (v) => TUD.fmt(v, v < 0.1 ? 3 : 2);
-  const sEta = P.slider({ sym: '&eta;', name: 'learning rate', tip: 'Logarithmic scale.', min: -2, max: 0.6, step: 0.01, value: 0, fmt: (v) => fEta(Math.pow(10, v)),
+  const sEta = P.slider({ sym: '&eta;', name: 'learning rate', tip: 'Logarithmic scale. Above 1/&lambda;<sub>max</sub> = 1 each step overshoots across the valley (zig-zag); above 2/&lambda;<sub>max</sub> = 2 it diverges.', min: -2, max: 0.6, step: 0.01, value: Math.log10(ETA0), fmt: (v) => fEta(Math.pow(10, v)),
     onInput: (v) => { eta = Math.pow(10, v); changed(); } });
   const sK = P.slider({ sym: '&kappa;', name: 'condition number', tip: '&lambda;<sub>max</sub> / &lambda;<sub>min</sub> of the quadratic, with &lambda;<sub>max</sub> = 1.', min: 1, max: 100, step: 1, value: prob.kappa,
     onInput: (v) => { prob.kappa = v; changed(true); } });
@@ -164,8 +167,8 @@
       a: 'It converges if |1 &minus; 4&eta;| &lt; 1, i.e. 0 &lt; &eta; &lt; 0.5 (in general &eta; &lt; 2/&lambda;<sub>max</sub>, with &lambda;<sub>max</sub> the largest curvature of the loss). With &eta; = 0.6 the factor is &minus;1.4: &theta; changes sign every step and grows by 1.4, so the loss grows by a factor 1.96 per step. The training loss rises instead of falling until it overflows; the remedy is a smaller learning rate.',
       show: () => setup({ kappa: 10, eta: 2.1, flash: [sEta] }) },
     { q: 'In the figure, gradient descent on a narrow valley (&kappa; = 50) zig-zags across the valley and advances only slowly along it. What does momentum change, and why does it help here?',
-      a: 'Momentum steps along a running, exponentially decaying sum of past gradients instead of the current gradient alone. Across the valley the gradient changes sign every step, so these components cancel; along the valley they point the same way and add up, which enlarges the step there by up to 1/(1 &minus; &mu;). With &eta; = 1 the loss falls below 10<sup>&minus;4</sup> after 150 iterations without momentum and after 21 with &mu; = 0.8.',
-      show: () => setup({ kappa: 50, eta: 1, opt: 'momentum', mu: 0.8, flash: [sOpt, sMu] }) },
+      a: 'Momentum steps along a running, exponentially decaying sum of past gradients instead of the current gradient alone. Across the valley the gradient changes sign every step, so these components cancel; along the valley they point the same way and add up, which enlarges the step there by up to 1/(1 &minus; &mu;). With &eta; = 1.9 the loss falls below 10<sup>&minus;4</sup> after 78 iterations without momentum and after 33 with &mu; = 0.8.',
+      show: () => setup({ kappa: 50, eta: 1.9, opt: 'momentum', mu: 0.8, flash: [sOpt, sMu] }) },
     { q: 'Why is the training loss of mini-batch SGD noisy, and why does it stop decreasing above the minimum when the learning rate is fixed? Name two remedies.',
       a: 'Each step uses the gradient of a random mini-batch, an unbiased but noisy estimate of the full gradient whose variance is proportional to 1/<i>B</i>. Near the minimum the true gradient is small and the noise dominates, so the parameters keep jumping around the minimum at a distance set by &eta; and <i>B</i> (in the figure the mean loss is about 0.1 for <i>B</i> = 8 and 0.012 for <i>B</i> = 64). Remedies: decrease the learning rate during training (a schedule), or use larger batches.',
       show: () => setup({ kappa: 10, eta: 1, B: 8, flash: [sB] }) },
@@ -186,5 +189,6 @@
       show: () => setup({ kappa: 100, eta: 4 / 1.21, opt: 'momentum', mu: 81 / 121, flash: [sK, sEta, sMu] }) },
   ]);
 
+  setEta(ETA0);     // the slider rounds log10(1.8) to its step; show the exact value
   changed(true);
 })();

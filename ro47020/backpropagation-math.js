@@ -36,6 +36,24 @@
     return { f, loc, g: { L: 1, a: ga, z: gz, W: gW, b: gb, x: gx, xTerms } };
   };
 
+  /* The same layer for any sizes, used by the pixel view: q = {x: [n], W: [m][n], b: [m], y: [m]}.
+     z = W x + b, a = f(z), L = sum_i loss(a_i - y_i). Gradients: dz_i = (dL/da_i) f'(z_i), dW_ij = dz_i x_j, db_i = dz_i, dx_j = sum_i W_ij dz_i. */
+  M.layerBackward = function (q, act, loss) {
+    const A = M.ACT[act], Lf = M.LOSS[loss], m = q.W.length, n = q.x.length;
+    const z = q.W.map((row, i) => row.reduce((s, w, j) => s + w * q.x[j], q.b[i]));
+    const a = z.map(A.f);
+    const L = a.reduce((s, ai, i) => s + Lf.f(ai - q.y[i]), 0);
+    const err = a.map((ai, i) => Lf.df(ai - q.y[i])), fp = z.map(A.df);
+    const gz = err.map((e, i) => e * fp[i]);
+    const gW = gz.map((g) => q.x.map((xj) => g * xj));
+    const gx = Array.from({ length: n }, (_, j) => { let s = 0; for (let i = 0; i < m; i++) s += q.W[i][j] * gz[i]; return s; });
+    return { z, a, L, err, fp, gz, gW, gb: gz.slice(), gx };
+  };
+  /* parameters after one step W <- W - eta dW, b <- b - eta db */
+  M.layerStep = function (q, g, eta) {
+    return { x: q.x.slice(), y: q.y.slice(), W: q.W.map((r, i) => r.map((w, j) => w - eta * g.gW[i][j])), b: q.b.map((v, i) => v - eta * g.gb[i]) };
+  };
+
   /* central finite difference of L with respect to W[i][j] (key 'W') or b[i] (key 'b') */
   M.fd = function (p, act, loss, key, i, j, h) {
     const e = h || 1e-4, a = M.clone(p), b = M.clone(p);

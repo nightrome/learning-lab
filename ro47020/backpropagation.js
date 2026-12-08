@@ -144,14 +144,14 @@
 
   /* ---------- controls ---------- */
   const sAct = P.seg({ name: 'activation', value: act, options: [{ v: 'relu', label: 'ReLU' }, { v: 'sigmoid', label: 'sigmoid' }],
-    onPick: (v) => { act = v; iteration(); } });
+    onPick: (v) => { act = v; iteration(); pixUpdate(); } });
   const sLoss = P.seg({ name: 'loss', value: loss, options: [{ v: 'l2', label: '½(<i>a</i> &minus; <i>y</i>)&sup2;' }, { v: 'l1', label: '|<i>a</i> &minus; <i>y</i>|' }],
-    onPick: (v) => { loss = v; iteration(); } });
+    onPick: (v) => { loss = v; iteration(); pixUpdate(); } });
   const tipX = 'Changing it starts a new iteration: zero_grad, forward, backward.';
   const sX = [0, 1].map((j) => P.slider({ sym: '<i>x</i><sub>' + (j + 1) + '</sub>', name: 'input', tip: tipX, min: -4, max: 4, step: 0.1, value: p.x[j],
     fmt: (v) => TUD.fmt(v, 1), onInput: (v) => { p.x[j] = v; iteration(); } }));
-  P.slider({ sym: '&eta;', name: 'learning rate', tip: 'Used by Step: <i>W</i> &larr; <i>W</i> &minus; &eta; W.grad, same for <i>b</i>.', min: 0.01, max: 1, step: 0.01, value: eta,
-    fmt: (v) => TUD.fmt(v, 2), onInput: (v) => { eta = v; } });
+  P.slider({ sym: '&eta;', name: 'learning rate', tip: 'Used by both Step buttons: <i>W</i> &larr; <i>W</i> &minus; &eta; W.grad, same for <i>b</i>.', min: 0.01, max: 1, step: 0.01, value: eta,
+    fmt: (v) => TUD.fmt(v, 2), onInput: (v) => { eta = v; pixUpdate(); } });
   P.buttons([{ label: 'Forward', primary: true, onClick: () => play('f') }, { label: 'Backward', primary: true, onClick: backward }]);
   P.buttons([{ label: 'Zero grad', onClick: zeroGrad }, { label: 'Step', onClick: step }, { label: 'Reset', onClick: reset }]);
 
@@ -206,7 +206,7 @@
     p = M.clone(BASE); if (o.x) p.x = o.x.slice();
     act = o.act || 'relu'; sAct.set(act, true); loss = o.loss || 'l2'; sLoss.set(loss, true);
     sX.forEach((s, j) => s.set(p.x[j], true));
-    anim = null; iteration();
+    anim = null; iteration(); pixUpdate();
   }
   const run = TUD.loop((dt) => {
     const sp = 2 * dt;
@@ -216,6 +216,98 @@
     return !!anim;
   });
   TUD.onTheme.push(updateDom);
+
+  /* ---------- pixel view: the same kind of layer with a 4 x 4 image as input and two outputs ----------
+     Each row of W has one weight per pixel, so it can be drawn as an image (a template), and so can its gradient
+     dL/dW_i = (dL/dz_i) x: the input image, scaled by the error signal of output i. */
+  const PN = 4, PIX = PN * PN;
+  const IMGS = {
+    vertical: () => Array.from({ length: PIX }, (_, j) => (j % PN === 1 ? 1 : 0)),
+    horizontal: () => Array.from({ length: PIX }, (_, j) => ((j / PN | 0) === 2 ? 1 : 0)),
+    diagonal: () => Array.from({ length: PIX }, (_, j) => ((j / PN | 0) === j % PN ? 1 : 0)),
+  };
+  function pixInit() {
+    const rnd = TUD.rand(11);
+    return { x: IMGS.vertical(), y: [1, 0], b: [0.1, 0.1], W: [0, 1].map(() => Array.from({ length: PIX }, () => 0.1 + 0.3 * (rnd() - 0.5))) };
+  }
+  let q = pixInit(), G = null, hov = -1, pbrush = 1, ppaint = false, pimg = 'vertical', ptgt = [1, 0], steps = 0, pview = null;
+  function pixUpdate() { if (!pview) return; G = M.layerBackward(q, act, loss); pview.redraw(); }
+
+  const XL = 16, XC = 32, WL = 176, WC = 26, FT = 300, BT = 492, GL = 690, NL = 838, R0 = 78, R1 = 246;
+  const rowY = [R0, R1], WSZ = PN * WC;
+  pview = P.canvas(1000, 410, (g) => {
+    if (!G) G = M.layerBackward(q, act, loss);
+    const qn = M.layerStep(q, G, eta), fA = act === 'relu' ? 'ReLU' : 'σ';
+    TUD.legend(g, 16, 16, [{ label: 'pixel value 0 to 1', color: '#888888', kind: 'box' }, { label: 'weight or gradient > 0', color: C.accent, kind: 'box' },
+      { label: '< 0', color: C.neg, kind: 'box' }, { label: '∂L/∂ (backward)', color: C.q, kind: 'dot' }]);
+    const head = (t, x) => TUD.label(g, t, x, 48, { weight: 600, size: 13, color: C.ink });
+    head('input x', XL); head('weights W', WL); head('forward', FT); head('backward', BT); head('W.grad = (∂L/∂z) xᵀ', GL); head('W after Step', NL);
+    const ring = (x0, y0, cs) => { if (hov < 0) return; g.strokeStyle = C.hi; g.lineWidth = 2.5; g.strokeRect(x0 + (hov % PN) * cs + 1, y0 + (hov / PN | 0) * cs + 1, cs - 2, cs - 2); };
+    const img = (x0, y0, cs, val, gray, scale) => {
+      TUD.cells(g, x0, y0, PN, PN, cs, (c, r) => (gray ? TUD.gray(val(r * PN + c)) : TUD.div(val(r * PN + c), scale)));
+      g.strokeStyle = C.line; g.lineWidth = 1; g.strokeRect(x0 + 0.5, y0 + 0.5, PN * cs - 1, PN * cs - 1); ring(x0, y0, cs);
+    };
+    /* input, and dL/dx below it: the gradient that would flow on to a previous layer */
+    img(XL, R0, XC, (j) => q.x[j], true);
+    TUD.label(g, 'click to paint', XL, R0 + PN * XC + 14, { size: 11 });
+    TUD.label(g, '∂L/∂x = Σᵢ (∂L/∂zᵢ) Wᵢ', XL, R1 + 8, { weight: 600, size: 13, color: C.q });
+    img(XL, R1 + 20, XC, (j) => G.gx[j], false, 0.3);
+    const mono = (t, x, y, color, w) => TUD.label(g, t, x, y, { mono: true, size: 13, weight: w || 500, color: color || C.ink });
+    [0, 1].forEach((i) => {
+      const y0 = rowY[i], s = SUB[i], cy = y0 + WSZ / 2;
+      TUD.label(g, 'W' + s + ' (output ' + (i + 1) + ')', WL, y0 - 6, { size: 11 });
+      img(WL, y0 + 4, WC, (j) => q.W[i][j], false, 0.5);
+      mono('z' + s + ' = W' + s + '·x + b' + s + ' = ' + f2(G.z[i]), FT, cy - 26, C.accent);
+      mono('a' + s + ' = ' + fA + '(z' + s + ') = ' + f2(G.a[i]), FT, cy - 4, C.accent);
+      mono('target y' + s + ' = ' + f2(q.y[i]), FT, cy + 18);
+      mono((loss === 'l2' ? 'a' + s + '−y' + s : 'sgn(a' + s + '−y' + s + ')') + ' = ' + f2(G.err[i]), BT, cy - 26);
+      mono('× ' + fA + '′(z' + s + ') = ' + f2(G.fp[i]), BT, cy - 4);
+      mono('∂L/∂z' + s + ' = ' + f2(G.gz[i]), BT, cy + 18, C.q, 700);
+      img(GL, y0 + 4, WC, (j) => G.gW[i][j], false, 0.5);
+      TUD.label(g, '= ' + f2(G.gz[i]) + ' × input', GL, y0 + WSZ + 18, { size: 11 });
+      img(NL, y0 + 4, WC, (j) => qn.W[i][j], false, 0.5);
+      TUD.label(g, '→', GL - 26, cy + 4, { size: 18, color: C.ink2 }); TUD.label(g, '→', NL - 24, cy + 4, { size: 18, color: C.ink2 });
+    });
+    mono('L = ' + f2(G.L) + (steps ? '   (after ' + steps + ' step' + (steps > 1 ? 's' : '') + ')' : ''), FT, 372, C.ink, 700);
+    if (hov >= 0) {
+      const r = hov / PN | 0, c = hov % PN;
+      mono('pixel (' + (r + 1) + ', ' + (c + 1) + '):  x = ' + f2(q.x[hov]) + ',  W.grad₁ = ' + f2(G.gz[0]) + ' × ' + f2(q.x[hov]) + ' = ' + f2(G.gW[0][hov]) +
+        ',  W.grad₂ = ' + f2(G.gW[1][hov]), FT, 396, C.hi, 600);
+    }
+  }, { caption: 'the same kind of layer on a 4 × 4 image: every weight row and its gradient is itself an image',
+    label: 'Input image, the two weight rows drawn as images, forward and backward values, the weight gradients as images and the weights after one step' });
+  P.fig.prepend(pview.cv.parentNode);
+
+  /* paint pixels (the first pixel decides paint or erase); hover shows the values of one pixel in every image */
+  function pixAt(ev) {
+    const [x, y] = pview.pos(ev);
+    const boxes = [[XL, R0, XC], [XL, R1 + 20, XC], [WL, R0 + 4, WC], [WL, R1 + 4, WC], [GL, R0 + 4, WC], [GL, R1 + 4, WC], [NL, R0 + 4, WC], [NL, R1 + 4, WC]];
+    for (let k = 0; k < boxes.length; k++) {
+      const [x0, y0, cs] = boxes[k], c = Math.floor((x - x0) / cs), r = Math.floor((y - y0) / cs);
+      if (c >= 0 && c < PN && r >= 0 && r < PN) return { j: r * PN + c, input: k === 0 };
+    }
+    return null;
+  }
+  pview.cv.addEventListener('pointerdown', (e) => {
+    const h = pixAt(e); if (!h || !h.input) return;
+    ppaint = true; pbrush = q.x[h.j] > 0.5 ? 0 : 1; pview.cv.setPointerCapture(e.pointerId); q.x[h.j] = pbrush; hov = h.j; pixUpdate();
+  });
+  pview.cv.addEventListener('pointermove', (e) => {
+    const h = pixAt(e), j = h ? h.j : -1;
+    if (ppaint && h && h.input && q.x[j] !== pbrush) { q.x[j] = pbrush; hov = j; pixUpdate(); return; }
+    if (j !== hov) { hov = j; pview.redraw(); }
+  });
+  pview.cv.addEventListener('pointerup', () => { ppaint = false; });
+  pview.cv.addEventListener('pointerleave', () => { if (!ppaint && hov >= 0) { hov = -1; pview.redraw(); } });
+
+  P.seg({ name: 'image', tip: 'Input of the pixel view. You can also paint on it.', value: pimg,
+    options: [{ v: 'vertical', label: 'vertical' }, { v: 'horizontal', label: 'horizontal' }, { v: 'diagonal', label: 'diagonal' }],
+    onPick: (v) => { pimg = v; q.x = IMGS[v](); pixUpdate(); } });
+  P.seg({ name: 'target', tip: 'Desired outputs y of the pixel view: output 1 or output 2 should be 1, the other 0.', value: 'o1',
+    options: [{ v: 'o1', label: 'output 1' }, { v: 'o2', label: 'output 2' }], onPick: (v) => { ptgt = v === 'o1' ? [1, 0] : [0, 1]; q.y = ptgt.slice(); pixUpdate(); } });
+  P.buttons([{ label: 'Step (pixels)', onClick: () => { q = M.layerStep(q, G, eta); steps++; pixUpdate(); } },
+    { label: 'Reset (pixels)', onClick: () => { q = pixInit(); q.x = IMGS[pimg](); q.y = ptgt.slice(); steps = 0; pixUpdate(); } }]);
+  pixUpdate();
 
   P.questions([
     { q: 'A single neuron computes <i>z</i> = <i>wx</i> + <i>b</i>, <i>a</i> = ReLU(<i>z</i>) and the loss <i>L</i> = &frac12;(<i>a</i> &minus; <i>y</i>)<sup>2</sup>. For <i>x</i> = 2, <i>w</i> = 0.75, <i>b</i> = &minus;0.5 and <i>y</i> = 0.25, write &part;<i>L</i>/&part;<i>w</i> as a product of local derivatives and evaluate it. What is &part;<i>L</i>/&part;<i>w</i> if <i>b</i> = &minus;2 instead?',

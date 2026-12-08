@@ -8,7 +8,9 @@
   });
 
   let img, ker = [0, 0, 0, 0, 1, 0, 0, 0, 0];
-  let S = 1, Pd = 0, D = 1, mode = 'zeros', idx = 0, playing = true, acc = 0, brush = 1, row1 = 0;
+  /* The whole output is always shown at once. `playing` runs an optional animation that reveals the output pixel by pixel (reveal = true);
+     any change of a setting, a click on the output or the slider ends it and shows the full output again. */
+  let S = 1, Pd = 0, D = 1, mode = 'zeros', idx = 0, playing = false, reveal = false, acc = 0, brush = 1, row1 = 0;
   const cur = { x: 0, y: 0 };
   let out = [], O = 8, scale = 1;
 
@@ -64,9 +66,11 @@
     onPick: (v) => { mode = v; changed(); } });
   const sD = P.slider({ sym: 'D', name: 'dilation', tip: 'Spacing between the taps of the kernel.', min: 1, max: 3, value: 1, onInput: (v) => { D = v; changed(); } });
   const pos = P.slider({ name: 'output pixel', min: 0, max: 63, value: 0, fmt: (v) => (O > 0 ? (v + 1) + ' / ' + O * O : '&ndash;'),
-    onInput: (v) => { idx = v; playing = false; syncPlay(); run.start(); updateDom(); } });
-  const [bPlay] = P.buttons([{ label: 'Pause', primary: true, onClick: () => { playing = !playing; syncPlay(); run.start(); } }]);
-  function syncPlay() { bPlay.textContent = playing ? 'Pause' : 'Play'; }
+    onInput: (v) => { idx = v; stopAnim(); updateDom(); } });
+  const [bPlay] = P.buttons([{ label: 'Animate', primary: true, onClick: () => { if (playing) stopAnim(); else startAnim(); } }]);
+  function syncPlay() { bPlay.textContent = playing ? 'Stop' : 'Animate'; }
+  function startAnim() { if (O <= 0) return; idx = 0; acc = 0; reveal = true; playing = true; syncPlay(); run.start(); updateDom(); }
+  function stopAnim() { playing = false; reveal = false; syncPlay(); run.start(); }
 
   /* ---------- 2-D figure ---------- */
   const IX = 24 + 2 * CS, IY = 40 + 2 * CS, KX = 478, KY = 190, OX = 640;
@@ -90,9 +94,11 @@
     const taps = [];
     for (let ky = 0; ky < K; ky++) for (let kx = 0; kx < K; kx++) taps.push([IX + (cur.x * S - Pd + kx * D) * CS, IY + (cur.y * S - Pd + ky * D) * CS, ky, kx]);
     const x0 = taps[0][0], y0 = taps[0][1], x1 = taps[8][0] + CS, y1 = taps[8][1] + CS;
-    g.fillStyle = TUD.a(C.accent, 0.08); g.fillRect(x0, y0, x1 - x0, y1 - y0);
-    g.strokeStyle = TUD.a(C.accent, 0.4); g.setLineDash([5, 4]); g.lineWidth = 1.5; g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1); g.setLineDash([]);
-    g.shadowColor = C.accent; g.shadowBlur = C.glow; g.strokeStyle = C.accent; g.lineWidth = 2.5;
+    /* one highlight color (hi) marks "what is being computed now": the window on the input, its link to the output pixel, and that output pixel.
+       The blue and red of the kernel and the output only mean the sign of a value. */
+    g.fillStyle = TUD.a(C.hi, 0.10); g.fillRect(x0, y0, x1 - x0, y1 - y0);
+    g.strokeStyle = TUD.a(C.hi, 0.5); g.setLineDash([5, 4]); g.lineWidth = 1.5; g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1); g.setLineDash([]);
+    g.shadowColor = C.hi; g.shadowBlur = C.glow; g.strokeStyle = C.hi; g.lineWidth = 2.5;
     taps.forEach(([x, y]) => g.strokeRect(x + 1.5, y + 1.5, CS - 3, CS - 3));
     g.shadowBlur = 0;
     if (near) taps.forEach(([x, y, ky, kx]) => { const [r, c] = tap(oy, ox, ky, kx), v = at(r, c); TUD.label(g, f1(v), x + CS / 2, y + CS / 2, { align: 'center', size: 11, weight: 600, mono: true, color: TUD.grayText(v) }); });
@@ -112,7 +118,7 @@
 
     for (let r = 0; r < O; r++) for (let c = 0; c < O; c++) {
       const i = r * O + c, x = ox0 + c * co, y = oy0 + r * co;
-      if (i <= idx) {
+      if (!reveal || i <= idx) {
         g.fillStyle = C.surface2; g.fillRect(x + 1, y + 1, co - 2, co - 2);
         g.fillStyle = TUD.div(out[i], scale); g.fillRect(x + 1, y + 1, co - 2, co - 2);
         if (co >= 24) TUD.label(g, f1(out[i]), x + co / 2, y + co / 2, { align: 'center', size: 10, mono: true, color: C.ink });
@@ -120,7 +126,7 @@
     }
     g.shadowColor = C.hi; g.shadowBlur = C.glow; g.strokeStyle = C.hi; g.lineWidth = 2.5;
     g.strokeRect(ox0 + cur.x * co + 1, oy0 + cur.y * co + 1, co - 2, co - 2); g.shadowBlur = 0;
-    TUD.legend(g, OX, 40 + 14 * CS + 14, [{ label: '> 0', color: C.accent, kind: 'box' }, { label: '< 0', color: C.neg, kind: 'box' }, { label: 'padding', color: C.ink2, kind: 'dash' }]);
+    TUD.legend(g, OX, 40 + 14 * CS + 14, [{ label: '> 0', color: C.accent, kind: 'box' }, { label: '< 0', color: C.neg, kind: 'box' }, { label: 'padding', color: C.ink2, kind: 'dash' }, { label: 'current window', color: C.hi, kind: 'box' }]);
   }, { label: 'Input image with padding, kernel and output' });
 
   /* painting on the input (toggles: the first cell decides paint or erase), hovering on the output */
@@ -129,7 +135,7 @@
   function paintAt(ev) { const i = cellAt(ev); if (i >= 0 && img[i] !== brush) { img[i] = brush; changed(true); } }
   function hoverOut(ev) {
     const [x, y] = view.pos(ev), [ox0, oy0, co] = outOrigin(), c = Math.floor((x - ox0) / co), r = Math.floor((y - oy0) / co);
-    if (r >= 0 && r < O && c >= 0 && c < O && !painting) { idx = r * O + c; playing = false; syncPlay(); run.start(); updateDom(); }
+    if (r >= 0 && r < O && c >= 0 && c < O && !painting) { idx = r * O + c; stopAnim(); updateDom(); }
   }
   view.cv.addEventListener('pointerdown', (e) => {
     const i = cellAt(e);
@@ -224,7 +230,11 @@
   }
 
   const run = TUD.loop((dt) => {
-    if (playing && O > 0) { acc += dt * 3; while (acc >= 1) { acc -= 1; idx = (idx + 1) % (O * O); } updateDom(); }
+    if (playing && O > 0) {
+      acc += dt * 3;
+      while (acc >= 1 && playing) { acc -= 1; if (idx >= O * O - 1) { playing = false; reveal = false; syncPlay(); } else idx++; }
+      updateDom();
+    }
     const oy = O > 0 ? (idx / O) | 0 : 0, ox = O > 0 ? idx % O : 0, k = TUD.reduceMotion ? 1 : 1 - Math.exp(-16 * dt);
     cur.x += (ox - cur.x) * k; cur.y += (oy - cur.y) * k;
     const moving = Math.hypot(cur.x - ox, cur.y - oy) > 0.005;
@@ -233,6 +243,7 @@
     return (playing && O > 0) || moving;
   });
   function changed(keep) {
+    playing = false; reveal = false; syncPlay();
     recompute(); mat = M.matrix1d(N1, K, S, Pd, D, mode); row1 = Math.min(row1, Math.max(0, mat.O - 1));
     if (!keep) idx = Math.min(idx, O * O - 1);
     updateDom(); run.start(); view.redraw(); mview.redraw();
@@ -245,26 +256,26 @@
     S = o.S || 1; sS.set(S, true); Pd = o.P || 0; sP.set(Pd, true); D = o.D || 1; sD.set(D, true);
     mode = o.mode || 'zeros'; sM.set(mode, true); row1 = o.row || 0;
     recompute(); mat = M.matrix1d(N1, K, S, Pd, D, mode);
-    idx = o.idx != null ? Math.min(o.idx, O * O - 1) : 0; playing = !!o.play; syncPlay(); updateDom(); run.start(); mview.redraw();
+    idx = o.idx != null ? Math.min(o.idx, O * O - 1) : Math.max(0, Math.min(2 * O + 2, O * O - 1)); playing = false; reveal = false; syncPlay(); updateDom(); run.start(); mview.redraw();
     (o.flash || []).forEach((c) => c.flash());
   }
 
   P.questions([
     { q: 'A camera image of 375 &times; 1242 pixels with 3 channels enters a convolution with 64 kernels of size 7 &times; 7, stride 2 and padding 3. What is the size of the output, and how many parameters does the layer have?',
       a: 'Height &lfloor;(375 + 2&middot;3 &minus; 7)/2&rfloor; + 1 = 188, width &lfloor;(1242 + 6 &minus; 7)/2&rfloor; + 1 = 621, so 64 &times; 188 &times; 621. Parameters: 7 &middot; 7 &middot; 3 &middot; 64 = 9,408 weights plus 64 biases = 9,472, independent of the image size.',
-      show: () => setAll({ img: 'shapes', k: 'box', S: 2, P: 1, play: true, flash: [sS, sP] }) },
+      show: () => setAll({ img: 'shapes', k: 'box', S: 2, P: 1, flash: [sS, sP] }) },
     { q: 'A spinning lidar is stored as a range image: rows are the laser beams, columns the azimuth from 0&deg; to 360&deg;. Which padding would you use along the columns and which along the rows of a CNN on this image? Justify.',
       a: 'Along the azimuth the image wraps around: the first and the last column are neighbors. Circular padding gives the kernel the true neighbors across the seam, so an object at the seam gets the same features as anywhere else; zero padding would create an artificial border there and reflect padding would invent wrong neighbors. Along the rows there is no wrap-around (top and bottom beam), so zero or replicate padding is appropriate.',
-      show: () => setAll({ img: 'shapes', k: 'box', P: 1, mode: 'circular', play: true, flash: [sM] }) },
+      show: () => setAll({ img: 'shapes', k: 'box', P: 1, mode: 'circular', flash: [sM] }) },
     { q: 'In the figure, the 1-D convolution is written as a matrix <i>W</i> with <i>y</i> = <i>Wx</i>. Why are most entries zero, and why do the same three values repeat along the diagonals? For an input of length 8 and a 3-tap kernel without padding, compare the number of free parameters with a fully connected layer.',
       a: 'Zeros: each output depends only on 3 neighboring inputs (locality). Repeated diagonals: every output uses the same kernel (weight sharing), so <i>W</i> is a Toeplitz matrix with only 3 free parameters. For length 8 the output has 6 entries; <i>W</i> is 6 &times; 8 with 18 nonzero entries but 3 parameters, while a fully connected layer from 8 to 6 has 48 weights.',
       show: () => setAll({ img: 'shapes', k: 'box', row: 2, flash: [] }) },
     { q: 'True or false: because the same kernel is applied everywhere, the output of a convolutional layer does not change when the input image is shifted by a few pixels. Justify.',
       a: 'False. A convolution is translation <i>equivariant</i>: shifting the input shifts the output by the same amount (exactly for stride 1, away from the border). The output values move with the object; they do not stay in place. Invariance only arises after pooling over positions, e.g. global average pooling.',
-      show: () => setAll({ img: 'impulse', k: 'box', P: 1, play: true }) },
+      show: () => setAll({ img: 'impulse', k: 'box', P: 1 }) },
     { q: 'Compare a 3 &times; 3 kernel with dilation 2 and a 5 &times; 5 kernel. Both cover a 5 &times; 5 window: what is the advantage of the dilated kernel, and what is its disadvantage?',
       a: 'The dilated kernel has 9 instead of 25 weights per channel pair, so it enlarges the receptive field without extra parameters or computation and without downsampling. Its disadvantage: it only sees every second pixel of the window, so it cannot respond to fine patterns in between, and stacked layers with the same dilation leave gaps in the receptive field (gridding).',
-      show: () => setAll({ img: 'shapes', k: 'box', P: 2, D: 2, play: true, flash: [sD] }) },
+      show: () => setAll({ img: 'shapes', k: 'box', P: 2, D: 2, flash: [sD] }) },
     { q: 'The kernel that moves the image one pixel down has its single 1 in the top row, not in the bottom row. Why?', deeper: true,
       a: 'Deep learning libraries compute a cross-correlation, <span class="math">y(i, j) = &Sigma; k(m, n) x(i + m, j + n)</span>. A 1 at <i>m</i> = &minus;1 (top row) gives <i>y</i>(<i>i</i>, <i>j</i>) = <i>x</i>(<i>i</i> &minus; 1, <i>j</i>): every output pixel copies the pixel above it, so the content moves down. A convolution in the signal-processing sense flips the kernel; for learned kernels the distinction does not matter.',
       show: () => setAll({ img: 'impulse', k: 'down', P: 1, idx: 99, flash: [sK] }) },
@@ -273,5 +284,5 @@
       show: () => setAll({ img: 'edge', k: 'sobely', P: 1, mode: 'zeros', idx: 99, flash: [sM] }) },
   ]);
 
-  syncKernel(); recompute(); idx = 0; playing = true; syncPlay(); updateDom(); run.start();
+  syncKernel(); recompute(); idx = Math.min(2 * O + 2, O * O - 1); playing = false; reveal = false; syncPlay(); updateDom(); run.start();
 })();
