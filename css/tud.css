@@ -50,14 +50,16 @@ a { color: var(--accent2); }
 
 /* top bar */
 .bar { background: var(--bar-bg); color: var(--bar-ink); border-bottom: 1px solid var(--bar-line); position: sticky; top: 0; z-index: 5; backdrop-filter: blur(8px); }
-.bar .wrap { display: flex; align-items: center; gap: 16px; height: 58px; }
+.bar .wrap { display: flex; align-items: center; gap: 16px; height: 64px; }
 .bar a { color: var(--bar-ink); text-decoration: none; }
 .logo img { height: 32px; width: auto; display: block; }
 .logo img[hidden], .logo .mark[hidden] { display: none; }
 .logo .mark { font-weight: 700; letter-spacing: .02em; padding: 2px 8px; border: 2px solid currentColor; }
 .bar .site { font: 500 17px var(--head); white-space: nowrap; padding-left: 16px; border-left: 1px solid var(--bar-line); }
-/* The flame sits above the wordmark, so the logo's visual center is 25% of its height below the image center (wordmark center at 75%, 32 px logo: 8 px). Align the site name and crumb with the wordmark. */
-.bar.has-logo .site, .bar.has-logo .crumb { position: relative; top: 8px; }
+/* The flame sits above the wordmark, so the logo's visual center is 25% of its height below the image center (wordmark center at 75%, 32 px logo: 8 px).
+   Align the site name and crumb with the wordmark (8 px apart), and lift the whole row by 4 px so the flame gets less room above than the text line gets below. */
+.bar.has-logo .logo { position: relative; top: -4px; }
+.bar.has-logo .site, .bar.has-logo .crumb, .bar.has-logo .nav { position: relative; top: 4px; }
 :root[data-theme="white"] .bar .site { border-left-color: #d0d0d0; }
 :root[data-theme="whitebar"] .bar .site, :root[data-theme="black"] .bar .site { border-left-color: #3a3a3a; }
 .bar .crumb { opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
