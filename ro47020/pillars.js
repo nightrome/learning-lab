@@ -110,7 +110,7 @@
       g.fillStyle = lo >= Nmax ? C.neg : C.accent; const xa = ax.X(k - 0.38), xb = ax.X(k + 0.38), y = ax.Y(v);
       g.fillRect(xa, y, xb - xa, ax.Y(1) - y);
     });
-    TUD.refLine(g, ax, binPos(Nmax), { vertical: true, label: 'N = ' + Nmax });
+    TUD.refLine(g, ax, binPos(Nmax), { vertical: true, label: 'N' });   // the value is on the slider
   }, { caption: CAP.lidar, label: 'Points on the bird’s-eye-view pillar grid with dropped points, a zoomed view and a histogram of points per pillar' });
 
   /* drag the zoom window on the full grid, hover pillars in the zoom */
@@ -134,12 +134,12 @@
   }
 
   /* ---------- readouts ---------- */
-  const roGrid = P.readout('grid'), roNE = P.readout('non-empty pillars'), roOne = P.readout('pillars with one point'), roKept = P.readout('points kept');
+  const roGrid = P.readout('grid'), roNE = P.readout('non-empty pillars'), roKept = P.readout('points kept');
   const roT = P.readout('<i>P</i> &times; <i>N</i> &times; <i>D</i>'), roPil = P.readout('pillar');
   function updateDom() {
     roGrid(res.nx + ' &times; ' + res.ny + ' = ' + fmtInt(res.cells) + ' cells');
-    roNE(fmtInt(res.nonEmpty) + ' (' + TUD.fmt(100 * res.nonEmpty / res.cells, 2) + '% of the grid)' + (res.nonEmpty > Pmax ? ', ' + fmtInt(res.nonEmpty - Pmax) + ' without a slot' : ''));
-    roOne(TUD.fmt(100 * res.single / Math.max(1, res.nonEmpty), 0) + '%');
+    /* occupancy of the grid and share of single-point pillars in one readout */
+    roNE(fmtInt(res.nonEmpty) + ' (' + TUD.fmt(100 * res.nonEmpty / res.cells, 2) + '% of the grid, ' + TUD.fmt(100 * res.single / Math.max(1, res.nonEmpty), 0) + '% with one point)' + (res.nonEmpty > Pmax ? ', ' + fmtInt(res.nonEmpty - Pmax) + ' without a slot' : ''));
     const k = sc.n - res.dropN - res.dropP;
     roKept(TUD.fmt(100 * k / sc.n, 1) + '% of ' + fmtInt(sc.n));
     roT(fmtInt(Pmax) + ' &times; ' + Nmax + ' &times; ' + pr.D + ' = ' + TUD.fmt(Pmax * Nmax * pr.D * 4 / 1e6, 1) + ' MB (float32)');

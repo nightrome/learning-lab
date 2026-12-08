@@ -11,12 +11,12 @@
   M.N0 = N0; sizes = M.sizes(cfg);
 
   /* ---------- controls ---------- */
-  const sL = P.slider({ sym: '<i>L</i>', name: 'layers', min: 1, max: 6, value: cfg.L, onInput: (v) => { cfg.L = v; changed(true); } });
-  const sK = P.seg({ sym: '<i>k</i>', name: 'kernel size', value: 3, options: [3, 5], onPick: (v) => { cfg.k = v; changed(true); } });
+  const sK =P.seg({ sym: '<i>k</i>', name: 'kernel size', value: 3, options: [3, 5], onPick: (v) => { cfg.k = v; changed(true); } });
   const sS = P.seg({ name: 'stride', tip: 'Stride 2 halves the number of units in that layer.', value: 'none',
     options: [{ v: 'none', label: '1' }, { v: 'first', label: '2 in layer 1' }, { v: 'all', label: '2 in every layer' }], onPick: (v) => { cfg.stride = v; changed(true); } });
   const sD = P.seg({ name: 'dilation', tip: 'Dilation <i>d</i><sub><i>l</i></sub> = 1, 2, 4, 8, then repeated.', value: 'none',
     options: [{ v: 'none', label: 'none' }, { v: 'cycle', label: '1-2-4-8' }], onPick: (v) => { cfg.dil = v; changed(true); } });
+  const sL = P.slider({ sym: '<i>L</i>', name: 'layers', min: 1, max: 6, value: cfg.L, onInput: (v) => { cfg.L = v; changed(true); } });
   const sSel = P.slider({ name: 'selected output unit', tip: 'Also selectable by clicking a unit in the top row.', min: 0, max: 32, value: 16, fmt: (v) => String(v + 1) + ' / ' + sizes[cfg.L],
     onInput: (v) => { sel = v; changed(false); } });
 
@@ -54,9 +54,8 @@
       }
       TUD.label(g, l === cfg.L ? 'output' : 'layer ' + l, X0 - 6, y - u / 2 - 9, { size: 11 });
     }
-    /* input row coloured by the number of paths */
-    TUD.cells(g, X0, YIN - w / 2, N0, 1, w, (i) => (cnt[0][i] ? TUD.seq(0.15 + 0.85 * cnt[0][i] / maxL[0]) : null),
-      { gap: w > 10 ? 1 : 0.5, text: w >= 24 ? (i) => (cnt[0][i] && cnt[0][i] < 1000 ? String(cnt[0][i]) : '') : null, textColor: () => C.ink });
+    /* input row coloured by the number of paths; the count of one cell is in the readout on hover */
+    TUD.cells(g, X0, YIN - w / 2, N0, 1, w, (i) => (cnt[0][i] ? TUD.seq(0.15 + 0.85 * cnt[0][i] / maxL[0]) : null), { gap: w > 10 ? 1 : 0.5 });
     if (hover >= 0) { g.strokeStyle = C.hi; g.lineWidth = 2; g.strokeRect(X0 + hover * w + 1, YIN - w / 2 + 1, w - 2, w - 2); }
     TUD.label(g, 'input', X0 - 6, YIN - w / 2 - 9, { size: 11 });
     /* theoretical receptive field of the selected unit */
@@ -79,7 +78,7 @@
         TUD.plotLine(g, ax, xs, ys, { color: C.q, width: 1.5, dash: [5, 4] });
       }
     }
-  }, { label: 'Units of each layer connected to the selected output unit, input cells colored by the number of paths, and a bar chart of the path counts' });
+  }, { caption: 'connections to the selected output unit and paths per input cell', label: 'Units of each layer connected to the selected output unit, input cells colored by the number of paths, and a bar chart of the path counts' });
 
   TUD.drag(view, {
     hit: (x, y) => { const i = Math.round((x - X0) / cw() - 0.5) / th.J; return Math.abs(y - rowY(cfg.L)) < 14 && Number.isInteger(i) && i >= 0 && i < sizes[cfg.L] ? i : null; },
@@ -100,8 +99,9 @@
     roR('1 + ' + (cfg.k - 1) + '&middot;(' + terms.join(' + ') + ') = ' + th.r);
     roJ(String(th.J));
     roW(cfg.L * cfg.k + ' (1-D), ' + cfg.L * cfg.k * cfg.k + ' (2-D)');
-    roP(String(cnt[0].reduce((p, q) => p + q, 0)) + ' of ' + Math.pow(cfg.k, cfg.L));
-    roH(hover >= 0 ? 'position ' + hover + ': ' + cnt[0][hover] + ' paths' : '&ndash;');
+    const tot = cnt[0].reduce((p, q) => p + q, 0), all = Math.pow(cfg.k, cfg.L);
+    roP(tot === all ? String(tot) : tot + ' of ' + all);
+    roH(hover >= 0 ? 'Position ' + hover + ': ' + cnt[0][hover] + ' paths' : '&ndash;');
   }
   function changed(geom) {
     th = M.theory(cfg);

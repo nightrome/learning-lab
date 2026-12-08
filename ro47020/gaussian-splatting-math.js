@@ -38,13 +38,15 @@
     return px;
   };
 
+  /* default scene: compact Gaussians, so each ellipse and its depth are visible; #1 and #2 overlap at the default probe,
+     #3 and #5 and #4 and #6 overlap slightly. #1 stays at (58.5, 52.5): a question of the page puts #2 on that center. */
   M.initial = () => M.prepare([
-    { x: 58.5, y: 52.5, sx: 24, sy: 8, th: 25 * Math.PI / 180, o: 0.85, z: 4.0 },
-    { x: 86.5, y: 62.5, sx: 16, sy: 10, th: -40 * Math.PI / 180, o: 0.8, z: 2.0 },
-    { x: 72.5, y: 84.5, sx: 28, sy: 6, th: 0, o: 0.7, z: 6.0 },
-    { x: 114.5, y: 40.5, sx: 9, sy: 20, th: 15 * Math.PI / 180, o: 0.9, z: 5.0 },
-    { x: 36.5, y: 88.5, sx: 12, sy: 12, th: 0, o: 0.6, z: 3.5 },
-    { x: 124.5, y: 92.5, sx: 20, sy: 8, th: 60 * Math.PI / 180, o: 0.75, z: 1.5 },
+    { x: 58.5, y: 52.5, sx: 13, sy: 5, th: 25 * Math.PI / 180, o: 0.85, z: 4.0 },
+    { x: 77.5, y: 61.5, sx: 9, sy: 5, th: -40 * Math.PI / 180, o: 0.8, z: 2.0 },
+    { x: 66.5, y: 92.5, sx: 15, sy: 4, th: 0, o: 0.7, z: 6.0 },
+    { x: 118.5, y: 38.5, sx: 5, sy: 12, th: 15 * Math.PI / 180, o: 0.9, z: 5.0 },
+    { x: 38.5, y: 86.5, sx: 8, sy: 8, th: 0, o: 0.6, z: 3.5 },
+    { x: 126.5, y: 72.5, sx: 12, sy: 5, th: 60 * Math.PI / 180, o: 0.75, z: 1.5 },
   ]);
 
   if (typeof module !== 'undefined' && module.exports) module.exports = M; else root.GSMath = M;

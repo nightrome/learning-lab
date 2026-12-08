@@ -77,7 +77,7 @@
     /* legend and depth color bar */
     const errOn = disp.dpsi !== 0 || disp.dt !== 0;
     TUD.legend(g, 16, 16, [{ label: 'ground-truth box', color: C.good, kind: 'box' }, { label: 'true frustum', color: C.ink2, kind: 'dash' }]
-      .concat(errOn ? [{ label: 'frustum with error', color: C.neg, kind: 'dash' }] : []).concat(err === 'time' ? [{ label: 'velocity (1 s)', color: C.hi, kind: 'line' }] : [])
+      .concat(errOn ? [{ label: 'frustum with error', color: C.neg, kind: 'dash' }] : []).concat(err === 'time' ? [{ label: 'velocity (1 s)', color: C.good, kind: 'line' }] : [])
       .concat(keepBehind ? [{ label: 'point with Z ≤ 0', color: C.neg, kind: 'dot' }] : []));
     const gx = 830; TUD.label(g, 'depth', gx - 6, 16, { align: 'right' });
     for (let k = 0; k < 64; k++) { g.fillStyle = LUT[k]; g.fillRect(gx + k * 1.6, 11, 1.7, 10); }
@@ -100,7 +100,7 @@
     M.objects.forEach((b) => TUD.box(g, T, b, { color: C.good, width: 1.5 }));
     frustum(g, T, disp.f, 0, 0, C.ink2, [6, 4]);
     if (errOn) frustum(g, T, disp.f, disp.dpsi, disp.dt, C.neg, [3, 3]);
-    if (err === 'time') M.objects.forEach((b) => { if (!b.v) return; const [x0, y0] = T.P(b.x, b.y), [x1, y1] = T.P(b.x + b.v * Math.cos(b.yaw), b.y + b.v * Math.sin(b.yaw)); TUD.arrow(g, x0, y0, x1, y1, C.hi, 1.5, 7); });
+    if (err === 'time') M.objects.forEach((b) => { if (!b.v) return; const [x0, y0] = T.P(b.x, b.y), [x1, y1] = T.P(b.x + b.v * Math.cos(b.yaw), b.y + b.v * Math.sin(b.yaw)); TUD.arrow(g, x0, y0, x1, y1, C.good, 1.5, 7); });
     if (hov >= 0) { const [x, y] = T.P(PX[hov], PY[hov]); g.strokeStyle = C.hi; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 6, 0, 7); g.stroke(); }
     g.restore();
 
@@ -122,7 +122,6 @@
     g.strokeStyle = C.line; g.lineWidth = 1; g.strokeRect(IX + 0.5, IY + 0.5, iw - 1, ih - 1);
     const cx = IX + IMG.cu * IS, cy = IY + IMG.cv * IS; g.strokeStyle = C.ink2; g.beginPath(); g.moveTo(cx - 5, cy); g.lineTo(cx + 5, cy); g.moveTo(cx, cy - 5); g.lineTo(cx, cy + 5); g.stroke();
     TUD.label(g, 'image, ' + IMG.w + ' × ' + IMG.h + ' px', IX, IY + ih + 13);
-    TUD.label(g, '(u, v) = (0, 0)', IX + iw, IY + ih + 13, { align: 'right', size: 11, mono: true });
 
     /* pixel shift versus depth for the three errors (current magnitudes); the active one highlighted.
        Yaw: a band from the principal point (lower line) to the image edge (upper line), the same at every depth. */
@@ -158,14 +157,12 @@
   });
 
   /* ---------- readouts ---------- */
-  const roK = P.readout('<i>K</i>');
   const ro10 = P.readout('pixel shift at 10 m');
   const ro50 = P.readout('pixel shift at 50 m');
   const roM = P.readout('error at 50 m');
   const roPt = P.readout('point');
   const f2 = (v) => TUD.fmt(v, 2), sg = (v, d) => (v < 0 ? '&minus;' : '') + TUD.fmt(Math.abs(v), d);
   function updateDom() {
-    roK('[' + f + ' 0 ' + IMG.cu + '; 0 ' + f + ' ' + IMG.cv + '; 0 0 1]');
     const p = dpsi * D2R;
     const ta = tau / 1000, sh = (z) => (err === 'yaw' ? f2(M.shift('yaw', f, p, 0, z)) + ' to ' + f2(M.shiftYawEdge(f, p)) : f2(M.shift(err, f, p, dt, z, ta))) + ' px';
     const note = err === 'time' ? ' (crossing at ' + M.VREF + ' m/s)' : '';

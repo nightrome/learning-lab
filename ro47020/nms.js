@@ -46,7 +46,8 @@
   const player = TUD.player(P, {
     step() { player.setPlaying(false); if (k >= cand.length) k = 0; k = Math.min(cand.length, k + 1); update(); },
     play(on) { playing = on; if (on) { if (k >= cand.length) k = 0; acc = 0.6; if (TUD.reduceMotion) { k = cand.length; } } update(); },
-    reset() { k = 0; update(); },
+    /* Reset: default scene and thresholds with all decisions made; Step or Play then starts again from the first candidate */
+    reset() { setAll({ scene: 'crowd', m: 'iou', t: 0.5, s: 0.3 }); },
   });
 
   /* ---------- figure ---------- */
@@ -104,7 +105,8 @@
 
     /* ranked list */
     g.strokeStyle = C.line; g.lineWidth = 1; g.beginPath(); g.moveTo(652.5, 8); g.lineTo(652.5, 452); g.stroke();
-    TUD.label(g, 'rank', LX + 24, 16, { align: 'right' }); TUD.label(g, 'score', LX + 36, 16); TUD.label(g, 'decision', LX + 86, 16);
+    /* rank and decision only: the score and the IoU of a row are in the readout on hover */
+    TUD.label(g, 'rank', LX + 24, 16, { align: 'right' }); TUD.label(g, 'decision', LX + 40, 16);
     const RH = Math.min(27, (446 - 40) / ord.length);
     ord.forEach((i, r) => {
       const y = 44 + r * RH + RH / 2, inf = info[i], on = i === cur || i === hov;
@@ -112,12 +114,11 @@
       let txt, col = C.ink2, al = 1;
       if (inf.s === 'below') { txt = 'below score threshold'; al = 0.55; }
       else if (inf.s === 'pending') { txt = 'pending'; al = 0.8; }
-      else if (inf.s === 'supp') { txt = 'suppressed by ' + rank[inf.d.by] + (method === 'iou' ? ' (IoU ' + f2(inf.d.iou) + ')' : ' (' + f2(inf.d.dist) + ' m)'); col = C.neg; }
+      else if (inf.s === 'supp') { txt = 'suppressed by ' + rank[inf.d.by]; col = C.neg; }
       else { txt = inf.ev === 'tp' ? 'kept, true positive' : inf.ev === 'dup' ? 'kept, duplicate' : 'kept, false positive'; col = inf.ev === 'tp' ? C.good : C.neg; }
       g.globalAlpha = al;
       TUD.label(g, String(r + 1), LX + 24, y, { align: 'right', mono: true, weight: 600, color: on ? C.hi : C.ink });
-      TUD.label(g, f2(sc.dets[i].score), LX + 36, y, { mono: true, color: C.ink });
-      TUD.label(g, txt, LX + 86, y, { color: col, weight: inf.s === 'kept' ? 600 : 400 });
+      TUD.label(g, txt, LX + 40, y, { color: col, weight: inf.s === 'kept' ? 600 : 400 });
       g.globalAlpha = 1;
       if (inf.s !== 'below' && r + 1 < ord.length && info[ord[r + 1]].s === 'below') {
         g.strokeStyle = C.ink2; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(LX - 6, y + RH / 2); g.lineTo(1000, y + RH / 2); g.stroke(); g.setLineDash([]);
@@ -143,13 +144,18 @@
   });
 
   /* ---------- readouts ---------- */
-  const roKept = P.readout('kept'), roTP = P.readout('true positives'), roDup = P.readout('duplicates'), roFP = P.readout('false positives'), roMiss = P.readout('missed');
+  /* one readout for the result of NMS: kept boxes split into true positives, duplicates and false positives, and missed objects */
+  const roRes = P.readout('result');
   const roDec = P.readout('decision');
   let lastEval = null;
   function updateDom() {
     const { keptIdx, ev } = lastEval, c = { tp: 0, dup: 0, fp: 0 };
     keptIdx.forEach((i) => c[ev.st[i]]++);
-    roKept(keptIdx.length); roTP(c.tp); roDup(c.dup); roFP(c.fp); roMiss(ev.missed);
+    const pl = (v, one, many) => v + ' ' + (v === 1 ? one : many);
+    const parts = [pl(c.tp, 'true positive', 'true positives')];
+    if (c.dup) parts.push(pl(c.dup, 'duplicate', 'duplicates'));
+    if (c.fp) parts.push(pl(c.fp, 'false positive', 'false positives'));
+    roRes(keptIdx.length + ' kept (' + parts.join(', ') + '), ' + ev.missed + ' missed');
     const i = hov >= 0 ? hov : current();
     if (i < 0) { roDec('&ndash;'); return; }
     const inf = info[i], head = rank[i] + ' (score ' + f2(sc.dets[i].score) + '): ';

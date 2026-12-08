@@ -11,7 +11,7 @@
   let N = 32, strat = false, hier = false, seed = 7, hov = -1, dragId = null;
   let rnd = TUD.rand(seed), res = null, ref = null, fineTs = [];
   const KEYS = ['slab', 'blob', 'wall'];
-  const objCol = () => [C.q, C.hi, C.accent];
+  const objCol = () => [C.q, C.accent2, C.accent];   // slab, blob, wall; hi is kept for the hovered sample
 
   /* ---------- controls ---------- */
   const sN = P.slider({ sym: '<i>N</i>', name: 'samples per ray', tip: 'Samples between 0 and 4 m; with hierarchical sampling 2<i>N</i> more follow.', min: 4, max: 128, step: 4, value: N, onInput: (v) => { N = v; update(); } });
@@ -37,7 +37,7 @@
   const view = P.canvas(1000, 460, (g) => {
     const cols = objCol(), isFine = new Set(fineTs);
     TUD.legend(g, 16, 16, [{ label: 'slab', color: cols[0], kind: 'box' }, { label: 'blob', color: cols[1], kind: 'box' }, { label: 'wall', color: cols[2], kind: 'box' },
-      { label: 'reference, 4000 samples', color: C.good, kind: 'line' }, { label: 'samples', color: C.ink, kind: 'line' }].concat(hier ? [{ label: 'fine sample', color: C.ink, kind: 'dot' }] : []));
+      { label: 'reference, 4000 samples', color: C.good, kind: 'line' }, { label: 'samples', color: C.ink, kind: 'dot' }].concat(hier ? [{ label: 'fine samples, below the ray', color: C.ink, kind: 'dot' }] : []));
 
     /* the ray: camera, objects as bands, samples */
     g.fillStyle = C.ink2; g.beginPath(); g.moveTo(X0 - 8, RY); g.lineTo(X0 - 34, RY - 11); g.lineTo(X0 - 34, RY + 11); g.closePath(); g.fill();
@@ -57,7 +57,7 @@
       g.fillStyle = sampleCol(t); g.strokeStyle = C.ink; g.lineWidth = 1;
       if (fine) { g.beginPath(); g.arc(x, RY + 19, Math.min(2.5, dr), 0, 7); g.fillStyle = C.ink; g.fill(); }
       else { g.beginPath(); g.arc(x, RY, dr, 0, 7); g.fill(); if (dr > 2) g.stroke(); }
-      if (i === hov) { g.strokeStyle = C.ink; g.lineWidth = 2; g.beginPath(); g.arc(x, fine ? RY + 19 : RY, 7, 0, 7); g.stroke(); }
+      if (i === hov) { g.strokeStyle = C.hi; g.lineWidth = 2; g.beginPath(); g.arc(x, fine ? RY + 19 : RY, 7, 0, 7); g.stroke(); }
     });
     KEYS.forEach((k, j) => { if (k !== 'blob' || sc.blob.s > 0) TUD.handle(g, handleX(k), HY, { active: dragId === k, color: cols[j] }); });
 
@@ -70,7 +70,7 @@
       g.lineTo(X1, axS.Y(0.1)); g.closePath(); g.fillStyle = TUD.a(cols[j], 0.25); g.fill(); g.strokeStyle = cols[j]; g.lineWidth = 1.5; g.stroke();
     });
     g.restore();
-    res.t.forEach((t, i) => { const s = res.sigma[i]; g.fillStyle = s >= 0.1 ? C.ink : C.ink2; g.beginPath(); g.arc(tx(t), axS.Y(Math.max(0.1, Math.min(100, s))), i === hov ? 4.5 : Math.min(2.5, dr), 0, 7); g.fill(); });
+    res.t.forEach((t, i) => { const s = res.sigma[i]; g.fillStyle = i === hov ? C.hi : s >= 0.1 ? C.ink : C.ink2; g.beginPath(); g.arc(tx(t), axS.Y(Math.max(0.1, Math.min(100, s))), i === hov ? 4.5 : Math.min(2.5, dr), 0, 7); g.fill(); });
 
     /* transmittance */
     const axT = TUD.axes(g, RT, { x: [M.TN, M.TF], y: [0, 1], xticks: [], yticks: [0, 0.5, 1], ylabel: 'transmittance T' });
@@ -88,7 +88,7 @@
     res.t.forEach((t, i) => {
       const x = tx(t), y = axW.Y(res.w[i]), y0 = axW.Y(0);
       g.fillStyle = sampleCol(t); g.fillRect(x - bw / 2, Math.min(y, y0 - 1), bw, Math.max(1, y0 - y));
-      if (i === hov) { g.strokeStyle = C.ink; g.lineWidth = 1.5; g.strokeRect(x - bw / 2 - 2, Math.min(y, y0 - 1) - 2, bw + 4, Math.max(1, y0 - y) + 4); }
+      if (i === hov) { g.strokeStyle = C.hi; g.lineWidth = 2; g.strokeRect(x - bw / 2 - 2, Math.min(y, y0 - 1) - 2, bw + 4, Math.max(1, y0 - y) + 4); }
     });
 
     /* composited colors */
@@ -119,14 +119,14 @@
   /* ---------- readouts ---------- */
   const roA = P.readout('&Sigma; <i>w<sub>i</sub></i>');
   const roD = P.readout('expected depth &Sigma; <i>w<sub>i</sub> t<sub>i</sub></i>');
-  const roK = P.readout('weight of slab, blob, wall, background');
+  const roK = P.readout('weight of slab, blob, wall');   // the background takes 1 &minus; &Sigma; w_i
   const roE = P.readout('network evaluations per ray, per 800 &times; 800 image');
   const roS = P.readout('sample');
   const f3 = (v) => TUD.fmt(v, 3), f2 = (v) => TUD.fmt(v, 2);
   function updateDom() {
     roA(f3(res.acc) + ' <span style="color:var(--ink2);font-weight:400">(reference ' + f3(ref.acc) + ')</span>');
     roD(f2(res.depth) + ' m <span style="color:var(--ink2);font-weight:400">(reference ' + f2(ref.depth) + ' m)</span>');
-    roK(res.wk.concat([1 - res.acc]).map(f2).join(', '));
+    roK(res.wk.map(f2).join(', '));
     const ev = hier ? 4 * N : N;
     roE(ev + ', ' + TUD.fmt(ev * 640000 / 1e6, 1) + ' million');
     if (hov < 0 || hov >= res.t.length) roS('&ndash;');

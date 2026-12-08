@@ -31,7 +31,7 @@
   P.buttons([
     { label: 'Resample', onClick: () => { seed++; z = M.normals(seed, 256); update(); } },
     { label: 'Run 20 batches', primary: true, onClick: () => { pending += 20; loop.start(); } },
-    { label: 'Reset statistics', onClick: resetRun },
+    { label: 'Reset', onClick: resetAll },
   ]);
 
   /* ---------- figure 1: the tensor, unfolded into one C x (H x W) panel per sample ---------- */
@@ -40,7 +40,7 @@
   const dims = () => ({ N: D.N, C: D.C, S: D.S, G });
   const tv = P.canvas(1000, 236, (g) => {
     const d = dims(), id0 = M.groupId(norm, cell.n, cell.c, cell.s, d);
-    TUD.legend(g, X0, 16, [{ label: 'shares one mean and variance with the selected element', color: C.hi, kind: 'box' }, { label: 'other groups', color: C.accent, kind: 'box' }, { label: 'selected element', color: C.ink, kind: 'dot' }]);
+    TUD.legend(g, 16, 16, [{ label: 'shares one mean and variance with the selected element', color: C.hi, kind: 'box' }, { label: 'other groups', color: C.accent, kind: 'box' }, { label: 'selected element', color: C.ink, kind: 'dot' }]);
     for (let n = 0; n < D.N; n++) {
       TUD.label(g, 'sample ' + (n + 1), px(n) + PW / 2, Y0 - 13, { align: 'center', color: C.ink });
       TUD.cells(g, px(n), Y0, D.S, D.C, CS, (s, c) => { const k = M.groupId(norm, n, c, s, d); return k === id0 ? TUD.a(C.hi, 0.85) : TUD.a(C.accent, k % 2 ? 0.36 : 0.14); });
@@ -117,10 +117,9 @@
   /* ---------- readouts ---------- */
   const roGrp = P.readout('one mean and variance over');
   const roPairs = P.readout('mean-variance pairs');
-  const roB = P.readout('batch &mu;<sub>B</sub>, &sigma;<sub>B</sub>');
-  const roSE = P.readout('standard error of &mu;<sub>B</sub>, &sigma;/&radic;<i>B</i>');
+  /* batch and output statistics in one readout; the standard error is left to the brackets in the figure */
+  const roB = P.readout('mean, std of <i>x</i> (&mu;<sub>B</sub>, &sigma;<sub>B</sub>) and of <i>y</i>');
   const roRun = P.readout('running mean, variance');
-  const roOut = P.readout('output mean, std');
   const roSel = P.readout('selected');
   const GRP = {
     bn: () => '<i>N</i>&middot;<i>H</i>&middot;<i>W</i> = 4&middot;9 = 36 values',
@@ -137,10 +136,8 @@
   function updateDom() {
     roGrp(GRP[norm]()); roPairs(PAIRS[norm]());
     const [mx, sx] = msd(F.x), [my, sy] = msd(F.y);
-    roB(f2(mx) + ', ' + f2(sx));
-    roSE(f2(sd / Math.sqrt(nB())));
+    roB(f2(mx) + ', ' + f2(sx) + ' &rarr; ' + f2(my) + ', ' + f2(sy));
     roRun(f2(run.mean) + ', ' + f2(run.var) + ' (' + run.n + (run.n === 1 ? ' batch)' : ' batches)'));
-    roOut(f2(my) + ', ' + f2(sy));
     roSel('<i>x</i> = ' + f2(F.x[sel]) + ' &rarr; <i>x&#770;</i> = ' + f2(F.xh[sel]) + ' &rarr; <i>y</i> = ' + f2(F.y[sel]));
   }
 
@@ -151,6 +148,7 @@
   }
   function update() { compute(); updateDom(); view.redraw(); }
   function trainStep() { trained++; M.update(run, M.normals(5000 + trained, nB()).map((v) => mu + sd * v)); }
+  function trainNow(k) { pending = 0; for (let i = 0; i < k; i++) trainStep(); }   // k batches at once, no animation
   const loop = TUD.loop((dt) => {
     acc += TUD.reduceMotion ? 1e9 : dt;
     while (pending > 0 && acc >= 0.05) { acc -= 0.05; trainStep(); pending--; }
@@ -158,7 +156,13 @@
     update();
     return pending > 0;
   });
-  function resetRun() { pending = 0; trained = 0; run = M.newRunning(); update(); }
+  /* Reset: default settings and the running statistics of the page load (50 batches), never the empty state */
+  function resetAll() {
+    norm = 'bn'; sNorm.set(norm, true); G = 4; sG.set(G, true); cell = { n: 1, c: 2, s: 4 }; tv.redraw();
+    seed = 6; z = M.normals(seed, 256); sel = 0;
+    pending = 0; acc = 0; trained = 0; run = M.newRunning(); trainNow(50);
+    setAll({ lb: 5, delta: 0, gamma: 1, beta: 0, infer: false });
+  }
   TUD.onTheme.push(updateDom);
 
   /* question states */
@@ -168,9 +172,9 @@
     lb = set(sB, o.lb); delta = set(sDel, o.delta || 0);
     infer = !!o.infer; tInf.set(infer, true); sel = 0;
     if (o.reset) { pending = 0; trained = 0; run = M.newRunning(); }
+    if (o.run) trainNow(o.run);   // final state at once; only the button animates
     gamma = set(sGa, o.gamma); beta = set(sBe, o.beta);
     update();
-    if (o.run) { pending = o.run; loop.start(); }
     (o.flash || []).forEach((c) => c.flash());
   }
 
@@ -198,5 +202,6 @@
       show: () => setNorm('gn', 1) },
   ]);
 
+  trainNow(50);   // realistic running statistics at load; Reset returns to this state
   update();
 })();

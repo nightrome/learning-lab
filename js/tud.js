@@ -121,7 +121,7 @@
       const id = 'c' + Math.random().toString(36).slice(2, 8);
       const lbl = TUD.el(o2.forInput ? 'label' : 'span', { class: o2.forInput ? '' : 'lbl', for: o2.forInput ? id : null });
       if (o2.sym) lbl.append(TUD.el('span', { class: 'sym', html: o2.sym }));
-      lbl.append(TUD.el('span', { html: o2.name }));
+      lbl.append(TUD.el('span', { html: TUD.cap(o2.name) }));
       if (o2.tip) { lbl.append(TUD.el('span', { class: 'tip', tabindex: '0', role: 'note', 'aria-label': o2.tip.replace(/<[^>]+>/g, '') }, 'i')); box.append(TUD.el('div', { class: 'tipbox', html: o2.tip })); }
       return { box, lbl, id };
     }
@@ -146,7 +146,7 @@
       const seg = TUD.el('div', { class: 'seg', role: 'group' });
       const opts = o2.options.map((x) => (typeof x === 'object' ? x : { v: x, label: String(x) }));
       let val = o2.value;
-      const btns = opts.map((x) => { const b = TUD.el('button', { 'aria-pressed': x.v === val, html: x.label }); b.onclick = () => api.set(x.v); seg.append(b); return b; });
+      const btns = opts.map((x) => { const b = TUD.el('button', { 'aria-pressed': x.v === val, html: TUD.cap(x.label) }); b.onclick = () => api.set(x.v); seg.append(b); return b; });
       box.prepend(TUD.el('div', { class: 'row' }, lbl), seg); (o2.parent || P.ctl).append(box);
       const api = { el: box, get: () => val,
         set(v, silent) { val = v; btns.forEach((b, k) => b.setAttribute('aria-pressed', opts[k].v === v)); if (!silent && o2.onPick) o2.onPick(v); },
@@ -157,7 +157,7 @@
     P.toggle = function (o2) {
       const box = TUD.el('div', { class: 'c' });
       const inp = TUD.el('input', { type: 'checkbox' }); inp.checked = !!o2.value;
-      const lab = TUD.el('label', { class: 'chk' }, inp, TUD.el('span', { html: o2.name }));
+      const lab = TUD.el('label', { class: 'chk' }, inp, TUD.el('span', { html: TUD.cap(o2.name) }));
       if (o2.tip) { lab.append(TUD.el('span', { class: 'tip', tabindex: '0', role: 'note', 'aria-label': o2.tip.replace(/<[^>]+>/g, '') }, 'i')); box.append(TUD.el('div', { class: 'tipbox', html: o2.tip })); }
       box.prepend(lab); (o2.parent || P.ctl).append(box);
       inp.onchange = () => o2.onChange && o2.onChange(inp.checked);
@@ -166,14 +166,14 @@
     /* buttons in one row: [{label, primary, onClick}] -> array of <button> */
     P.buttons = function (arr, parent) {
       const row = TUD.el('div', { class: 'btns c' });
-      const bs = arr.map((x) => { const b = TUD.el('button', { class: x.primary ? 'primary' : null, html: x.label }); b.onclick = x.onClick; row.append(b); return b; });
+      const bs = arr.map((x) => { const b = TUD.el('button', { class: x.primary ? 'primary' : null, html: TUD.cap(x.label) }); b.onclick = x.onClick; row.append(b); return b; });
       (parent || P.ctl).append(row); return bs;
     };
     P.sep = () => P.ctl.append(TUD.el('hr'));
     /* live number under the figure: returns setter(html) */
     P.readout = function (label, cls) {
       const s = TUD.el('span', { class: cls || null }); const b = TUD.el('b');
-      s.append(TUD.el('span', { html: label }), b); P.ro.append(s);
+      s.append(TUD.el('span', { html: TUD.cap(label) }), b); P.ro.append(s);
       return (v) => { b.innerHTML = v; };
     };
     /* questions: [{q, a, show, deeper}]. show(): optional, puts the figure into a state that illustrates the answer.
@@ -251,7 +251,17 @@
     o = o || {};
     g.font = TUD.font(o.size || 12, o.weight || 400, o.mono ? 'mono' : o.serif ? 'serif' : null);
     g.fillStyle = o.color || TUD.col.ink2; g.textAlign = o.align || 'left'; g.textBaseline = o.base || 'middle';
-    g.fillText(text, x, y);
+    g.fillText(TUD.cap(text), x, y);
+  };
+  /* Site rule: every label starts with a capital letter. Only an English word at the very start is capitalized
+     (at least two lowercase letters, not followed by '(', '_', '.', '/' or a letter or digit), so math stays as written:
+     "x₁", "a₁ − y₁", "sgn(a − y)", "zero_grad", "km/h" and the function and unit names below are left alone. */
+  const NOCAP = new Set(['sin', 'cos', 'tan', 'tanh', 'exp', 'log', 'ln', 'sgn', 'max', 'min', 'argmax', 'argmin', 'softmax', 'det', 'dx', 'dy', 'dz', 'dt',
+    'mm', 'cm', 'km', 'px', 'ms', 'rad', 'deg']);
+  TUD.cap = function (s) {
+    if (typeof s !== 'string') return s;
+    const m = /^([a-z]{2,})(?![a-zA-Z0-9(_./])/.exec(s);
+    return m && !NOCAP.has(m[1]) ? s[0].toUpperCase() + s.slice(1) : s;
   };
 
   /* axes in a rectangle r = {x, y, w, h}: o = {x: [min, max], y: [min, max], xlabel, ylabel, xticks, yticks, xlog, ylog, fx, fy, grid}
@@ -323,7 +333,7 @@
       else if (it.kind === 'box') { g.globalAlpha = 0.35; g.fillRect(x, y - 5, 12, 10); g.globalAlpha = 1; g.strokeRect(x + 0.5, y - 4.5, 11, 9); }
       else { g.setLineDash(it.kind === 'dash' ? [4, 3] : []); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 14, y); g.stroke(); g.setLineDash([]); }
       TUD.label(g, it.label, x + 19, y, { color: TUD.col.ink2 });
-      x += 19 + g.measureText(it.label).width + 16;
+      x += 19 + g.measureText(TUD.cap(it.label)).width + 16;
     });
   };
   /* grid of cells: TUD.cells(g, x0, y0, cols, rows, size, fill(c, r) -> colour or null, {gap, text(c, r), textColor(c, r), stroke}) */

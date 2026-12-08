@@ -39,7 +39,8 @@
   const sT = P.slider({ sym: '&tau;', name: 'score threshold', tip: 'Cells with a lower heatmap value are discarded (0.1 in the final assignment).', min: 0, max: 0.5, step: 0.01, value: thr,
     fmt: (v) => TUD.fmt(v, 2), onInput: (v) => { thr = v; update(); } });
   P.sep();
-  P.buttons([{ label: 'Reset objects', onClick: () => { objs = START.map((o) => Object.assign({}, o)); update(); } }]);
+  /* Reset: default settings of the page and the start positions of the objects */
+  P.buttons([{ label: 'Reset', onClick: () => setAll({ sen: 'lidar', pm: 'circle', ch: 'all', f: 2, mo: 0.1, minR: 2, sigma: 0.1, thr: 0.1 }) }]);
 
   /* ---------- state ---------- */
   function newGrid() { n = Math.round(SIDE / (cellSize())); CLS.forEach((c, k) => { noise[c] = M.noise(n, 17 + 31 * k + 101 * factor + (sensor === 'radar' ? 7 : 0)); }); }
@@ -110,7 +111,7 @@
     });
     hoverMark(g, T);
     g.restore();
-    TUD.legend(g, 20, 16, [{ label: 'prediction', color: C.accent, kind: 'box' }, { label: 'detection', color: C.hi, kind: 'dot' }].concat(method === 'circle' ? [{ label: 'circle NMS radius', color: C.hi, kind: 'dash' }] : [], [{ label: 'ground truth', color: C.good }]));
+    TUD.legend(g, 20, 16, [{ label: 'prediction', color: C.accent, kind: 'box' }, { label: 'detection', color: C.hi, kind: 'dot' }].concat(method === 'circle' ? [{ label: 'NMS radius', color: C.hi, kind: 'dash' }] : [], [{ label: 'ground truth', color: C.good }]));
   }, { caption: 'predicted heatmap, top-K and circle NMS', label: 'Simulated network output with the extracted detections' });
   function setCaption() { const cap = pm.cv.parentNode.querySelector('.cap'); if (cap) cap.textContent = method === 'circle' ? 'predicted heatmap, top-K and circle NMS' : 'predicted heatmap and 3 × 3 max-pool peaks (CenterNet)'; }
 
@@ -141,21 +142,20 @@
 
   /* ---------- readouts ---------- */
   const roMap = P.readout('feature map');
-  const roC = {}; CLS.forEach((c) => { roC[c] = P.readout(c); });
+  const roC = P.readout('object size, target radius');   // one readout: the class of the selected channel, or the radii of all classes
   const roPk = P.readout('detections');
   const roCell = P.readout('cell');
   function updateDom() {
     const cell = cellSize(), N = Math.round((M.PC.x[1] - M.PC.x[0]) / cell);
     roMap(N + ' &times; ' + N + ' cells of ' + TUD.fmt(cell, 2) + ' m');
-    CLS.forEach((c) => {
-      const o = START.find((s) => s.cls === c), R = M.objRadius(o.l, o.w, cellSize(), mo, minR);
-      roC[c](TUD.fmt(R.L, 1) + ' &times; ' + TUD.fmt(R.W, 1) + ' cells, <i>r</i> = max(' + minR + ', &lfloor;' + TUD.fmt(R.raw, 2) + '&rfloor;) = ' + R.r);
-    });
+    const rad = (c) => { const o = START.find((s) => s.cls === c); return M.objRadius(o.l, o.w, cellSize(), mo, minR); };
+    if (ch === 'all') roC('<i>r</i> = ' + CLS.map((c) => rad(c).r + ' (' + c + ')').join(', ') + ' cells');
+    else { const R = rad(ch); roC(TUD.cap(ch) + ' ' + TUD.fmt(R.L, 1) + ' &times; ' + TUD.fmt(R.W, 1) + ' cells, <i>r</i> = max(' + minR + ', &lfloor;' + TUD.fmt(R.raw, 2) + '&rfloor;) = ' + R.r); }
     const nObj = objs.filter((o) => sel(o.cls)).length;
     roPk(peaks.length + ' for ' + nObj + ' object' + (nObj === 1 ? '' : 's'));
     if (hovCell && hovCell[0] >= 0 && hovCell[1] >= 0 && hovCell[0] < n && hovCell[1] < n) {
       const [i, j] = hovCell, isPk = peaks.some((p) => p[0] === i && p[1] === j);
-      roCell('target ' + TUD.fmt(valAt(tg.H, i, j), 3) + ', prediction ' + TUD.fmt(valAt(pred, i, j), 3) + (isPk ? ', peak' : ''));
+      roCell('Target ' + TUD.fmt(valAt(tg.H, i, j), 3) + ', prediction ' + TUD.fmt(valAt(pred, i, j), 3) + (isPk ? ', peak' : ''));
     } else roCell('&ndash;');
   }
   TUD.onTheme.push(updateDom);

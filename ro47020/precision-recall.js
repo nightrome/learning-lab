@@ -10,7 +10,6 @@
   const par = {}; M.CLASSES.forEach((c) => { par[c] = Object.assign({}, M.DEFAULTS[c]); });
   const disp = {};   // displayed rank position and height per detection id (eased)
   const AL = { x: 48, y: 52, w: 512, h: 268 }, AR = { x: 640, y: 52, w: 330, h: 330 };
-  const NAMES = { all: 'all-point', r11: '11-point', r40: '40-point' };
 
   /* ---------- controls ---------- */
   const sCls = P.seg({ name: 'class', tip: 'AP is computed per class; mAP is the mean over car, pedestrian and cyclist.', value: cls,
@@ -67,6 +66,14 @@
       else if (sc >= s) { g.fillStyle = C.good; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); }
       else { g.strokeStyle = C.good; g.beginPath(); g.arc(x, y, 6, 0, 7); g.stroke(); }
     });
+    /* key of the three markers of the strip, one row below it */
+    let lx = AL.x + 3; const ly = 434;
+    [['detected above threshold', 'fill'], ['detected below threshold', 'ring'], ['never detected', 'miss']].forEach(([t, k]) => {
+      g.lineWidth = 2; g.beginPath(); g.arc(lx + 6, ly, k === 'fill' ? 6 : 5, 0, 7);
+      if (k === 'fill') { g.fillStyle = C.good; g.fill(); } else { g.strokeStyle = k === 'ring' ? C.good : C.neg; g.setLineDash(k === 'miss' ? [2, 2] : []); g.stroke(); g.setLineDash([]); }
+      TUD.label(g, t, lx + 18, ly);
+      g.font = TUD.font(12); lx += 18 + g.measureText(t).width + 18;
+    });
 
     /* precision-recall curve */
     g.strokeStyle = C.line; g.lineWidth = 1; g.beginPath(); g.moveTo(600.5, 36); g.lineTo(600.5, 452); g.stroke();
@@ -101,17 +108,16 @@
   });
 
   /* ---------- readouts ---------- */
-  const roTP = P.readout('true positives'), roFP = P.readout('false positives'), roFN = P.readout('false negatives');
-  const roP = P.readout('precision'), roR = P.readout('recall'), roAP = P.readout('AP'), roMAP = P.readout('mAP (3 classes)');
+  /* TP, FP and FN are the numerators and denominators of precision and recall: no separate readouts */
+  const roP = P.readout('precision TP/(TP + FP)'), roR = P.readout('recall TP/(TP + FN)'), roAP = P.readout('AP'), roMAP = P.readout('mAP (3 classes)');
   const roBar = P.readout('detection');
   const f3 = (v) => TUD.fmt(v, 3);
   function updateDom() {
-    roTP(at.tp); roFP(at.fp); roFN(at.fn);
     roP(at.k ? at.tp + '/' + at.k + ' = ' + f3(at.p) : '&ndash;'); roR(at.tp + '/' + G + ' = ' + f3(at.r));
-    roAP(f3(M.ap(cv, variant)) + ' (' + cls + ', ' + NAMES[variant] + ')');
+    roAP(f3(M.ap(cv, variant)));
     const aps = M.CLASSES.map((c) => M.classAp(c, par[c], region, variant));
-    roMAP(f3(aps.reduce((a, b) => a + b, 0) / 3) + ' (' + (region === 'corridor' ? 'driving corridor' : 'entire area') + ')');
-    if (hovBar >= 0) { const d = dets[hovBar], k = hovBar; roBar('rank ' + (k + 1) + ', score ' + TUD.fmt(d.score, 2) + ', ' + (d.tp ? 'TP' : 'FP') + ', P = ' + f3(cv.P[k]) + ', R = ' + f3(cv.R[k])); }
+    roMAP(f3(aps.reduce((a, b) => a + b, 0) / 3));
+    if (hovBar >= 0) { const d = dets[hovBar], k = hovBar; roBar('Rank ' + (k + 1) + ', score ' + TUD.fmt(d.score, 2) + ', ' + (d.tp ? 'TP' : 'FP') + ', P = ' + f3(cv.P[k]) + ', R = ' + f3(cv.R[k])); }
     else roBar('&ndash;');
   }
   function update() {

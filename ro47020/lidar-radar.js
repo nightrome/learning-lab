@@ -8,6 +8,7 @@
   });
 
   const st = { r: 20, psi: 30, v: 10, ve: 10, daz: 0.2, nb: 64, fov: 26.8, rdaz: 2 };
+  const INIT = Object.assign({}, st);   // initial state, restored by Reset
   let dop = 'measured';
   const disp = { r: st.r, psi: st.psi };
   const RS = []; for (let k = 0; k <= 48; k++) RS.push(5 * Math.pow(20, k / 48));
@@ -27,6 +28,7 @@
   const sRaz = sl('rdaz', { sym: '&Delta;&phi;<sub>r</sub>', name: 'radar azimuth resolution', tip: 'One detection per azimuth cell that contains part of the car; range cells of 0.4 m.', min: 1, max: 5, step: 0.1, fmt: (v) => v.toFixed(1) + '&deg;' });
   const sDop = P.seg({ name: 'Doppler arrows', tip: 'Measured radial velocity <i>v</i><sub>r</sub>, or <i>v</i><sub>r,comp</sub> after removing the ego motion.', value: dop,
     options: [{ v: 'measured', label: 'measured <i>v</i><sub>r</sub>' }, { v: 'comp', label: 'compensated' }], onPick: (v) => { dop = v; update('v'); } });
+  P.buttons([{ label: 'Reset', onClick: () => setup(INIT) }]);
 
   /* ---------- figure ---------- */
   const AR = { x: 10, y: 40, w: 290, h: 410 }, SC = 30;
@@ -125,12 +127,10 @@
   function setR(x, y) { const r = Math.round(TUD.clamp(axC.inv(x, y)[0], 5, 100) * 2) / 2; st.r = r; sR.set(r, true); update('r'); }
 
   /* ---------- readouts ---------- */
-  const roL = P.readout('lidar points');
-  const roB = P.readout('per beam (max)');
-  const roN = P.readout('beams on the car');
+  /* lidar total, beams and points per beam in one readout; clutter counts are left to the figure */
+  const roL = P.readout('lidar points on the car');
   const roR = P.readout('radar detections');
   const roV = P.readout('<i>v</i><sub>r</sub>, <i>v</i><sub>r,comp</sub> at the center');
-  const roK = P.readout('static clutter, false detections in view');
   function compute() {
     const car = M.place(disp.r, disp.psi * D2R);
     const R = M.radar(car, rad()).map((d) => Object.assign(d, { vrc: d.vr })), gh = M.ghost(R);
@@ -138,11 +138,10 @@
   }
   function updateDom() {
     const car = M.place(st.r, st.psi * D2R), L = M.lidar(car, lid()), R = M.radar(car, rad());
-    roL(String(L.total)); roB(String(L.perBeam)); roN(String(L.beamsHit)); roR(String(R.length));
+    roL(L.total + (L.total ? ' on ' + L.beamsHit + (L.beamsHit === 1 ? ' beam' : ' beams') + ', at most ' + L.perBeam + ' per beam' : ''));
+    roR(String(R.length));
     const sg = (v) => (v < -0.005 ? '&minus;' : '') + TUD.fmt(Math.abs(v), 2), vrc = M.vrCenter(car, st.v);
     roV(sg(vrc - st.ve) + ', ' + sg(vrc) + ' m/s');
-    const x0 = car.x - 6.5, x1 = x0 + 410 / 30, K = M.clutter(car).filter((p) => p.x > x0 && p.x < x1 && Math.abs(p.y) < 290 / 60);
-    roK(K.filter((p) => p.kind === 'static').length + ', ' + (K.length - K.filter((p) => p.kind === 'static').length + (R.length ? 1 : 0)));
   }
 
   const run = TUD.loop((dt) => {

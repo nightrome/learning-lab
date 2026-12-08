@@ -78,7 +78,7 @@
     E.forEach((e) => {
       const fA = anim === 'f' && Math.ceil(pf) === e.fs && pf < e.fs, bA = anim === 'b' && e.bs && Math.ceil(pb) === e.bs && pb < e.bs;
       const active = fA || bA, w11 = e.kind === 'w' && e.i === 0 && e.j === 0;
-      const col = active ? (fA ? C.accent : C.q) : w11 ? C.hi : C.ink2;
+      const col = active ? (fA ? C.accent : C.q) : w11 ? C.ink : C.ink2;   // w11 (the weight of the readouts) in ink; hi only marks what is being computed
       g.strokeStyle = col; g.lineWidth = active || w11 ? 2.5 : 1.4; g.globalAlpha = active || w11 ? 1 : 0.75;
       if (e.kind === 'none') g.setLineDash([4, 3]);
       const [p0, p1] = ends(e); g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke(); g.setLineDash([]);
@@ -93,7 +93,7 @@
     E.forEach((e) => {
       if (e.kind === 'none' || (e.kind !== 'w' && pf < e.fs)) return;
       const [x, y] = at(e, e.t), txt = edgeText(e), w = g.measureText(txt).width + 12, w11 = e.kind === 'w' && e.i === 0 && e.j === 0;
-      g.fillStyle = C.bg; g.strokeStyle = w11 ? C.hi : C.line; g.lineWidth = w11 ? 1.5 : 1;
+      g.fillStyle = C.bg; g.strokeStyle = w11 ? C.ink : C.line; g.lineWidth = w11 ? 2 : 1;
       g.beginPath(); g.roundRect(x - w / 2, y - 10, w, 20, 6); g.fill(); g.stroke();
       TUD.label(g, txt, x, y + 0.5, { mono: true, size: 13, weight: 500, color: C.ink, align: 'center' });
     });
@@ -135,14 +135,15 @@
     TUD.label(g, 'b.grad', PX + 2 * CW + 20, 196, { color: C.ink, weight: 600, mono: true, size: 14 });
     grid(PX, 208, 2, (c, r) => s.W[r][c], C.q, addRow);
     grid(PX + 2 * CW + 20, 208, 1, (c, r) => s.b[r], C.q, addRow);
-    g.strokeStyle = C.hi; g.lineWidth = 2; g.strokeRect(PX + 1, 75, CW - 2, CW - 2); g.strokeRect(PX + 1, 209, CW - 2, CW - 2);
+    g.strokeStyle = C.ink; g.lineWidth = 2; g.strokeRect(PX + 1, 75, CW - 2, CW - 2); g.strokeRect(PX + 1, 209, CW - 2, CW - 2);
     const kk = anim === 'b' ? k + 1 : k;
     TUD.label(g, 'backward passes since zero_grad: ' + kk, PX, 330, { color: C.ink });
     TUD.label(g, 'W.grad += (∂L/∂z) xᵀ', PX, 354, { mono: true });
     TUD.label(g, 'step: W ← W − η W.grad', PX, 376, { mono: true });
-  }, { label: 'Computation graph of a linear layer with activation and loss, with forward values, gradients, local derivatives and the stored gradients' });
+  }, { caption: 'computation graph of a layer with two inputs and two outputs', label: 'Computation graph of a linear layer with activation and loss, with forward values, gradients, local derivatives and the stored gradients' });
 
   /* ---------- controls ---------- */
+  const graphStart = P.ctl.children.length;     // the pixel-view controls are moved in front of these below
   const sAct = P.seg({ name: 'activation', value: act, options: [{ v: 'relu', label: 'ReLU' }, { v: 'sigmoid', label: 'sigmoid' }],
     onPick: (v) => { act = v; iteration(); pixUpdate(); } });
   const sLoss = P.seg({ name: 'loss', value: loss, options: [{ v: 'l2', label: '½(<i>a</i> &minus; <i>y</i>)&sup2;' }, { v: 'l1', label: '|<i>a</i> &minus; <i>y</i>|' }],
@@ -238,7 +239,7 @@
   pview = P.canvas(1000, 410, (g) => {
     if (!G) G = M.layerBackward(q, act, loss);
     const qn = M.layerStep(q, G, eta), fA = act === 'relu' ? 'ReLU' : 'σ';
-    TUD.legend(g, 16, 16, [{ label: 'pixel value 0 to 1', color: '#888888', kind: 'box' }, { label: 'weight or gradient > 0', color: C.accent, kind: 'box' },
+    TUD.legend(g, 16, 16, [{ label: 'pixel value 0 to 1', color: C.ink2, kind: 'box' }, { label: 'weight or gradient > 0', color: C.accent, kind: 'box' },
       { label: '< 0', color: C.neg, kind: 'box' }, { label: '∂L/∂ (backward)', color: C.q, kind: 'dot' }]);
     const head = (t, x) => TUD.label(g, t, x, 48, { weight: 600, size: 13, color: C.ink });
     head('input x', XL); head('weights W', WL); head('forward', FT); head('backward', BT); head('W.grad = (∂L/∂z) xᵀ', GL); head('W after Step', NL);
@@ -257,14 +258,13 @@
       const y0 = rowY[i], s = SUB[i], cy = y0 + WSZ / 2;
       TUD.label(g, 'W' + s + ' (output ' + (i + 1) + ')', WL, y0 - 6, { size: 11 });
       img(WL, y0 + 4, WC, (j) => q.W[i][j], false, 0.5);
-      mono('z' + s + ' = W' + s + '·x + b' + s + ' = ' + f2(G.z[i]), FT, cy - 26, C.accent);
-      mono('a' + s + ' = ' + fA + '(z' + s + ') = ' + f2(G.a[i]), FT, cy - 4, C.accent);
-      mono('target y' + s + ' = ' + f2(q.y[i]), FT, cy + 18);
-      mono((loss === 'l2' ? 'a' + s + '−y' + s : 'sgn(a' + s + '−y' + s + ')') + ' = ' + f2(G.err[i]), BT, cy - 26);
-      mono('× ' + fA + '′(z' + s + ') = ' + f2(G.fp[i]), BT, cy - 4);
-      mono('∂L/∂z' + s + ' = ' + f2(G.gz[i]), BT, cy + 18, C.q, 700);
+      /* few numbers: one output value with its target, and one error signal; the images carry the rest */
+      mono('a' + s + ' = ' + fA + '(W' + s + '·x + b' + s + ')', FT, cy - 14, C.accent);
+      mono('= ' + f2(G.a[i]) + '   (target ' + TUD.fmt(q.y[i], 0) + ')', FT, cy + 8, C.accent, 600);
+      mono('∂L/∂z' + s + ' = ' + (loss === 'l2' ? '(a' + s + '−y' + s + ')' : 'sgn(a' + s + '−y' + s + ')') + '·' + fA + '′', BT, cy - 14, C.q);
+      mono('= ' + f2(G.gz[i]), BT, cy + 8, C.q, 700);
       img(GL, y0 + 4, WC, (j) => G.gW[i][j], false, 0.5);
-      TUD.label(g, '= ' + f2(G.gz[i]) + ' × input', GL, y0 + WSZ + 18, { size: 11 });
+      TUD.label(g, '∂L/∂z' + s + ' × input', GL, y0 + WSZ + 18, { size: 11 });
       img(NL, y0 + 4, WC, (j) => qn.W[i][j], false, 0.5);
       TUD.label(g, '→', GL - 26, cy + 4, { size: 18, color: C.ink2 }); TUD.label(g, '→', NL - 24, cy + 4, { size: 18, color: C.ink2 });
     });
@@ -300,13 +300,21 @@
   pview.cv.addEventListener('pointerup', () => { ppaint = false; });
   pview.cv.addEventListener('pointerleave', () => { if (!ppaint && hov >= 0) { hov = -1; pview.redraw(); } });
 
+  const pixStart = P.ctl.children.length;
   P.seg({ name: 'image', tip: 'Input of the pixel view. You can also paint on it.', value: pimg,
     options: [{ v: 'vertical', label: 'vertical' }, { v: 'horizontal', label: 'horizontal' }, { v: 'diagonal', label: 'diagonal' }],
     onPick: (v) => { pimg = v; q.x = IMGS[v](); pixUpdate(); } });
   P.seg({ name: 'target', tip: 'Desired outputs y of the pixel view: output 1 or output 2 should be 1, the other 0.', value: 'o1',
     options: [{ v: 'o1', label: 'output 1' }, { v: 'o2', label: 'output 2' }], onPick: (v) => { ptgt = v === 'o1' ? [1, 0] : [0, 1]; q.y = ptgt.slice(); pixUpdate(); } });
-  P.buttons([{ label: 'Step (pixels)', onClick: () => { q = M.layerStep(q, G, eta); steps++; pixUpdate(); } },
-    { label: 'Reset (pixels)', onClick: () => { q = pixInit(); q.x = IMGS[pimg](); q.y = ptgt.slice(); steps = 0; pixUpdate(); } }]);
+  P.buttons([{ label: 'Step', onClick: () => { q = M.layerStep(q, G, eta); steps++; pixUpdate(); } },
+    { label: 'Reset', onClick: () => { q = pixInit(); q.x = IMGS[pimg](); q.y = ptgt.slice(); steps = 0; pixUpdate(); } }]);
+  /* controls in the order of the figures: pixel view first, then the computation graph; shared settings sit with the graph */
+  {
+    const pixNodes = [...P.ctl.children].slice(pixStart), first = P.ctl.children[graphStart];
+    const head = (t) => TUD.el('div', { class: 'cap', style: 'margin:2px 0 6px' }, t);
+    P.ctl.insertBefore(head('pixel view'), first); pixNodes.forEach((n) => P.ctl.insertBefore(n, first));
+    P.ctl.insertBefore(TUD.el('hr'), first); P.ctl.insertBefore(head('computation graph (activation, loss and learning rate apply to both)'), first);
+  }
   pixUpdate();
 
   P.questions([

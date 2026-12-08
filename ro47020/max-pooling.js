@@ -91,18 +91,15 @@
   view.cv.addEventListener('pointerdown', pick);
 
   /* ---------- readouts ---------- */
-  const roL = P.readout('output length', 'math');
+  /* output length and the move ⌊Δ/s⌋ are visible in the figure; the readouts keep the comparison */
   const roSame = P.readout('unchanged outputs');
   const roMax = P.readout('largest change');
-  const roM = P.readout('reference moved by &lfloor;&Delta;/<i>s</i>&rfloor;');
   const roSel = P.readout('selected output');
   const v2 = (v) => String(+v.toFixed(2));
   function updateDom() {
-    const kk = M.win(op, k), r = res;
-    roL('&lfloor;(' + N + ' &minus; ' + kk + ') / ' + s + '&rfloor; + 1 = ' + r.L);
-    roSame(r.nSame + ' / ' + r.total + ' (' + Math.round(100 * r.nSame / r.total) + '%)');
+    const r = res;
+    roSame(r.nSame + ' of ' + r.total);
     roMax(TUD.fmt(r.maxChange, 2));
-    roM(r.m + (r.m === 1 ? ' cell' : ' cells'));
     roSel('<i>j</i> = ' + sel + ': ' + v2(r.yd[sel]) + (sel >= r.m ? ' (&Delta; = 0: ' + v2(r.y0[sel - r.m]) + ')' : ''));
   }
 

@@ -31,7 +31,7 @@
     fmt: (v) => v + '&deg;', onInput: (v) => { yawDeg = v; changed(); } });
   function syncYaw() { sYaw.input.disabled = !rotated; sYaw.el.style.opacity = rotated ? 1 : 0.45; }
   P.sep();
-  P.buttons([{ label: 'Reset', onClick: () => setAll({ preset: 'car', dx: 0.6, dy: 0.3 }) }]);
+  P.buttons([{ label: 'Reset', onClick: () => setAll({ preset: 'car', dx: 0.6, dy: 0.3, yaw: 30 }) }]);
 
   /* ---------- figure ---------- */
   let res = null, curve = null;
@@ -110,15 +110,12 @@
 
   /* ---------- readouts ---------- */
   const roOff = P.readout('offset (&Delta;<i>x</i>, &Delta;<i>y</i>)');
-  const roI = P.readout('intersection');
-  const roU = P.readout('union');
-  const roIoU = P.readout('IoU');
-  const roTh = P.readout('IoU threshold, KITTI / View-of-Delft');
-  const roK = P.readout('true positive (KITTI)');
-  const roV = P.readout('true positive (View-of-Delft)');
+  /* intersection, union and IoU in one readout; the thresholds are labeled on the plot */
+  const roIoU = P.readout('IoU = intersection / union');
+  const roTP = P.readout('true positive, KITTI / View-of-Delft');
   const area = (v) => TUD.fmt(v, v < 1 ? 3 : 2) + ' m&sup2;';
   const ivs = (iv) => (!iv ? 'for no &Delta;<i>x</i>' : 'for &Delta;<i>x</i> within ' + (Math.abs(iv[0] + iv[1]) < 0.005 ? '&plusmn;' + TUD.fmt(iv[1], 2) + ' m' : TUD.fmt(iv[0], 2).replace('-', '&minus;') + ' to ' + TUD.fmt(iv[1], 2).replace('-', '&minus;') + ' m'));
-  const tp = (t, iv) => (res.iou > t ? 'yes' : 'no') + '; holds ' + ivs(iv);
+  const tp = (t, iv) => (res.iou > t ? 'yes' : 'no') + ' (' + ivs(iv) + ')';
 
   const sgn = (v) => TUD.fmt(v, 2).replace('-', '&minus;');
 
@@ -128,8 +125,8 @@
     const th = THR[cls];
     curve = { ys: XS.map((d) => M.atDx(gt, pb, d)), iv: M.interval(gt, pb, th.vod), ik: M.interval(gt, pb, th.kitti) };
     roOff('(' + sgn(pr.x - gt.x) + ', ' + sgn(pr.y - gt.y) + ') m');
-    roI(area(res.inter)); roU(area(res.union)); roIoU(TUD.fmt(res.iou, 3));
-    roTh(th.kitti + ' / ' + th.vod + ' (' + cls + ')'); roK(tp(th.kitti, curve.ik)); roV(tp(th.vod, curve.iv));
+    roIoU(area(res.inter) + ' / ' + area(res.union) + ' = ' + TUD.fmt(res.iou, 3));
+    roTP(TUD.cap(tp(th.kitti, curve.ik)) + ' / ' + tp(th.vod, curve.iv));
     run.start(); view.redraw();
   }
   function zoomTo() {

@@ -16,10 +16,14 @@
     .gs-tab tr.sel td { color: var(--hi); }
   ` }));
 
-  let gs = M.initial(), sel = 0, sorted = true, probe = [72, 64], dragOff = null, dragging = false;
-  // scene colors of the six Gaussians: fixed, and kept apart from the colors that carry a meaning (good, neg, hi, q)
-  const pal = () => ['#00B8C8', '#0076C2', '#9C6ADE', '#D4A373', '#8FA3B8', '#7A7F87'];
+  const PROBE0 = [71, 59];   // default probe pixel, where #1 and #2 overlap
+  let gs = M.initial(), sel = 0, sorted = true, probe = PROBE0.slice(), dragOff = null, dragging = false;
+  /* scene colors of the six Gaussians: fixed (they are object colors, not meanings), and kept apart from accent, accent2,
+     q, hi, good, neg and the ink2 grays of all four themes (CIEDE2000 at least 17 to each, at least 15 between them) */
+  const pal = () => ['#A3C45A', '#3E4A6B', '#9E6B4A', '#C2B280', '#E0B0A0', '#5F6B2A'];
   const rgb = (hex) => { const n = parseInt(String(hex).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  /* dark or light label text on a fill, whichever has the higher contrast (same two grays as TUD.grayText) */
+  const textOn = (hex) => { const Y = rgb(hex).reduce((s, c, k) => { c /= 255; return s + [0.2126, 0.7152, 0.0722][k] * (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)); }, 0); return TUD.grayText(Y > 0.175 ? 1 : 0); };
 
   /* ---------- controls ---------- */
   const sSel = P.seg({ name: 'selected Gaussian', tip: 'Click a Gaussian in the image to select it; drag to move it.', value: 0,
@@ -47,12 +51,19 @@
     for (let t = 0; t <= 64; t++) { const a = t / 64 * 2 * Math.PI, u = k * sx0 * Math.cos(a), v = k * sy0 * Math.sin(a); const x = G[0] + (c * u - s * v) * sc, y = G[1] + (s * u + c * v) * sc; t ? g.lineTo(x, y) : g.moveTo(x, y); }
     g.closePath();
   }
+  /* one segment per contributing Gaussian, width = weight; the selected one outlined in hi, the order in use framed in ink */
   function bar(g, x, y, w, h, c, active) {
-    let cx = x; const cols = pal();
-    c.list.forEach((e) => { const ww = e.w * w; g.fillStyle = cols[e.i]; g.fillRect(cx, y, ww, h); if (ww > 22) TUD.label(g, '#' + (e.i + 1), cx + ww / 2, y + h / 2, { align: 'center', color: '#fff', weight: 600 }); cx += ww; });
+    let cx = x, sx = null; const cols = pal();
+    c.list.forEach((e) => {
+      const ww = e.w * w; g.fillStyle = cols[e.i]; g.fillRect(cx, y, ww, h);
+      if (ww > 22) TUD.label(g, '#' + (e.i + 1), cx + ww / 2, y + h / 2, { align: 'center', color: textOn(cols[e.i]), weight: 600 });
+      if (e.i === sel) sx = [cx, ww];
+      cx += ww;
+    });
     g.fillStyle = TUD.a(C.ink2, 0.25); g.fillRect(cx, y, x + w - cx, h);
     if (x + w - cx > 26) TUD.label(g, 'bg', (cx + x + w) / 2, y + h / 2, { align: 'center' });
-    g.strokeStyle = active ? C.hi : C.line; g.lineWidth = active ? 2 : 1; g.strokeRect(x - 1, y - 1, w + 2, h + 2);
+    g.strokeStyle = active ? C.ink : C.line; g.lineWidth = active ? 1.5 : 1; g.strokeRect(x - 1, y - 1, w + 2, h + 2);
+    if (sx && sx[1] > 0.5) { g.strokeStyle = C.hi; g.lineWidth = 2; g.strokeRect(sx[0] + 1, y + 1, Math.max(1, sx[1] - 2), h - 2); }
   }
   function swatch(g, x, y, c) {
     const cols = pal().map(rgb), bg = rgb(C.bg), v = [0, 0, 0];
@@ -70,10 +81,13 @@
     g.imageSmoothingEnabled = false; g.drawImage(off, RX, RY, IW * S, IH * S); g.imageSmoothingEnabled = true;
     g.strokeStyle = C.line; g.lineWidth = 1; g.strokeRect(RX - 0.5, RY - 0.5, IW * S + 1, IH * S + 1);
     g.save(); g.beginPath(); g.rect(RX, RY, IW * S, IH * S); g.clip();
+    /* 1-sigma outline of every other Gaussian in its own color, so each footprint stays visible where they overlap */
+    const cols = pal();
+    gs.forEach((q, i) => { if (i === sel) return; g.strokeStyle = cols[i]; g.lineWidth = 1.5; ellipse(g, toScr(q.x, q.y), 1, q.sx, q.sy, S, q.th); g.stroke(); });
     const G = gs[sel], cS = toScr(G.x, G.y);
     g.strokeStyle = C.hi; g.lineWidth = 2; ellipse(g, cS, 1, G.sx, G.sy, S, G.th); g.stroke();
     g.lineWidth = 1.5; g.setLineDash([5, 4]); ellipse(g, cS, 2, G.sx, G.sy, S, G.th); g.stroke(); g.setLineDash([]);
-    gs.forEach((q, i) => { const [x, y] = toScr(q.x, q.y); if (i === sel) return; g.fillStyle = TUD.a(C.bg, 0.8); g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); TUD.label(g, String(i + 1), x, y + 1, { align: 'center', color: C.ink, weight: 600 }); });
+    gs.forEach((q, i) => { const [x, y] = toScr(q.x, q.y); if (i === sel) return; g.fillStyle = TUD.a(C.bg, 0.75); g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill(); TUD.label(g, String(i + 1), x, y + 1, { align: 'center', color: C.ink, weight: 600 }); });
     TUD.handle(g, cS[0], cS[1], { active: dragging });
     const [qx, qy] = toScr(probe[0], probe[1]);
     g.strokeStyle = C.ink; g.lineWidth = 1.5; g.strokeRect(qx - 2, qy - 2, S + 4, S + 4);
@@ -95,9 +109,10 @@
 
     /* compositing at the probe pixel in both orders */
     const BX = PX0, BW = 320;
-    TUD.label(g, 'weights at the probe pixel, depth order', BX, 222);
+    const ordLab = (t, on, y) => { TUD.label(g, t, BX, y, on ? { color: C.ink, weight: 600 } : {}); if (on) TUD.label(g, 'used in the image', BX + BW, y, { align: 'right', color: C.ink }); };
+    ordLab('weights at the probe pixel, depth order', sorted, 222);
     bar(g, BX, 236, BW, 26, comp.depth, sorted); swatch(g, BX + BW + 14, 234, comp.depth);
-    TUD.label(g, 'index order', BX, 284);
+    ordLab('weights at the probe pixel, index order', !sorted, 284);
     bar(g, BX, 298, BW, 26, comp.index, !sorted); swatch(g, BX + BW + 14, 296, comp.index);
 
     /* depths on a number line */
@@ -128,20 +143,15 @@
   /* ---------- readouts ---------- */
   const roS = P.readout('&Sigma; of the selected Gaussian');
   const roP = P.readout('probe pixel');
-  const roA = P.readout('&alpha; of the selected Gaussian there');
-  const roT = P.readout('background weight <i>T</i>');
-  const roN = P.readout('parameters per 3D Gaussian (position, scale, rotation, opacity, color)');
-  roN('3 + 3 + 4 + 1 + 48 = 59');
+  // alpha, T and the weights of the probe pixel are in the table, the depths on the number line
   const f2 = (v) => TUD.fmt(v, 2), f3 = (v) => TUD.fmt(v, 3), sg = (v) => (v < 0 ? '&minus;' : '') + f2(Math.abs(v));
   function updateDom() {
     const G = gs[sel], c = sorted ? comp.depth : comp.index, cols = pal();
     roS('[' + f2(G.S[0]) + ' ' + sg(G.S[1]) + '; ' + sg(G.S[1]) + ' ' + f2(G.S[2]) + ']');
     roP('(' + probe[0] + ', ' + probe[1] + ')');
-    roA(f3(M.alpha(G, probe[0] + 0.5, probe[1] + 0.5)));
-    roT(f3(c.T));
-    tab.innerHTML = '<tr><th>order</th><th>Gaussian</th><th>depth <i>z</i></th><th>&alpha;<sub><i>i</i></sub></th><th><i>T<sub>i</sub></i></th><th><i>w<sub>i</sub></i> = &alpha;<sub><i>i</i></sub><i>T<sub>i</sub></i></th></tr>' +
-      c.list.map((e, k) => '<tr' + (e.i === sel ? ' class="sel"' : '') + '><td>' + (k + 1) + '</td><td><i class="chip" style="background:' + cols[e.i] + '"></i>#' + (e.i + 1) + '</td><td>' + TUD.fmt(gs[e.i].z, 1) + '</td><td>' + f3(e.a) + '</td><td>' + f3(e.T) + '</td><td>' + f3(e.w) + '</td></tr>').join('') +
-      '<tr><td></td><td>background</td><td></td><td></td><td>' + f3(c.T) + '</td><td>' + f3(c.T) + '</td></tr>';
+    tab.innerHTML = '<tr><th>Order</th><th>Gaussian</th><th>&alpha;<sub><i>i</i></sub></th><th><i>T<sub>i</sub></i></th><th><i>w<sub>i</sub></i> = &alpha;<sub><i>i</i></sub><i>T<sub>i</sub></i></th></tr>' +
+      c.list.map((e, k) => '<tr' + (e.i === sel ? ' class="sel"' : '') + '><td>' + (k + 1) + '</td><td><i class="chip" style="background:' + cols[e.i] + '"></i>#' + (e.i + 1) + '</td><td>' + f3(e.a) + '</td><td>' + f3(e.T) + '</td><td>' + f3(e.w) + '</td></tr>').join('') +
+      '<tr><td></td><td>Background</td><td></td><td>' + f3(c.T) + '</td><td>' + f3(c.T) + '</td></tr>';
   }
   function update() {
     const x = probe[0] + 0.5, y = probe[1] + 0.5;
@@ -152,7 +162,7 @@
 
   function setup(o) {
     gs = M.initial(); (o.edit || []).forEach(([i, k, v]) => { gs[i][k] = v; }); M.prepare(gs);
-    sel = o.sel || 0; sSel.set(sel, true); syncSliders(); sorted = o.sorted !== false; tSort.set(sorted, true); probe = o.probe || [72, 64];
+    sel = o.sel || 0; sSel.set(sel, true); syncSliders(); sorted = o.sorted !== false; tSort.set(sorted, true); probe = o.probe || PROBE0.slice();
     (o.flash || []).forEach((c) => c.flash()); update();
   }
 

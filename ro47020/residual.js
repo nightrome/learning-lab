@@ -65,12 +65,11 @@
 
   /* ---------- readouts ---------- */
   const sci = (v) => { if (v >= 0.01 && v < 1000) return v.toPrecision(3); const e = Math.floor(Math.log10(v)), m = v / Math.pow(10, e); return m.toFixed(1) + '&middot;10<sup>' + (e < 0 ? '&minus;' + -e : e) + '</sup>'; };
-  const roP = P.readout('gradient ratio ‖&part;<i>L</i>/&part;<i>h</i><sub>1</sub>‖ / ‖&part;<i>L</i>/&part;<i>h</i><sub><i>L</i></sub>‖, plain');
-  const roR = P.readout('residual');
+  const roP = P.readout('gradient ratio ‖&part;<i>L</i>/&part;<i>h</i><sub>1</sub>‖ / ‖&part;<i>L</i>/&part;<i>h</i><sub><i>L</i></sub>‖, plain / residual');
   const roS = P.readout('activation std at layer <i>L</i>, plain / residual');
   const roH = P.readout('layer');
   function updateDom() {
-    roP(sci(plain.ratio)); roR(sci(res.ratio));
+    roP(sci(plain.ratio) + ' / ' + sci(res.ratio));
     roS(sci(plain.std[L - 1]) + ' / ' + sci(res.std[L - 1]));
     roH(hov == null ? '&ndash;' :'<i>l</i> = ' + hov + ': gradient ' + sci(plain.grad[hov - 1]) + ' / ' + sci(res.grad[hov - 1]) + ', std ' + sci(plain.std[hov - 1]) + ' / ' + sci(res.std[hov - 1]));
   }

@@ -7,7 +7,7 @@
     goal: 'Compare encodings of the box orientation for regression, explain the wrap-around at &plusmn;&pi; and the 180&deg; ambiguity, and transform the yaw label consistently with mirror and rotation augmentation.',
   });
 
-  let gt = 60, pr = 105, flip = 'none', rot = 0, upd = true;
+  let gt = 170, pr = -170, flip = 'none', rot = 0, upd = true;
   const CAR = { x: 4.2, y: 2.8, l: 4.5, w: 1.8 };
   const truth = () => M.augYaw(gt * D2R, flip, rot * D2R);              // heading of the augmented car
   const label = () => (upd ? truth() : M.wrap(gt * D2R));                // what the loader writes into the label
@@ -23,8 +23,8 @@
     options: [{ v: 'none', label: 'none' }, { v: 'y', label: '<i>y</i> &#8614; &minus;<i>y</i>' }, { v: 'x', label: '<i>x</i> &#8614; &minus;<i>x</i>' }],
     onPick: (v) => { flip = v; update(); } });
   P.sep();
-  const sR = P.slider({ sym: '<i>a</i>', name: 'rotation augmentation', tip: 'Rotates points and boxes about the vertical axis through the sensor, counterclockwise positive, after the mirror.', min: -45, max: 45, value: rot, fmt: deg, onInput: (v) => { rot = v; update(); } });
-  const sG = P.slider({ sym: '&theta;', name: 'ground-truth yaw', tip: 'Counterclockwise from the <i>x</i> axis (forward), before augmentation.', min: -180, max: 180, value: gt, fmt: deg, onInput: (v) => { gt = v; update(); } });
+  const sR = P.slider({ sym: '<i>a</i>', name: 'rotation augmentation', tip: 'Rotates points and boxes about the vertical axis through the sensor, counter-clockwise positive, after the mirror.', min: -45, max: 45, value: rot, fmt: deg, onInput: (v) => { rot = v; update(); } });
+  const sG = P.slider({ sym: '&theta;', name: 'ground-truth yaw', tip: 'Counter-clockwise from the <i>x</i> axis (forward), before augmentation.', min: -180, max: 180, value: gt, fmt: deg, onInput: (v) => { gt = v; update(); } });
   const sP = P.slider({ sym: '&theta;&#770;', name: 'predicted yaw', tip: 'Drag the handle on the box or in the loss plot.', min: -180, max: 180, value: pr, fmt: deg, onInput: (v) => { pr = v; update(); } });
   const tU = P.toggle({ name: 'transform the yaw label', value: upd, tip: 'Off: points and box centers are augmented, the yaw label is not.', onChange: (v) => { upd = v; update(); } });
 
@@ -34,8 +34,8 @@
   let T = TUD.bev(null, BR, BEVO), ax = null;
   const CURVES = () => [
     { f: M.raw, c: C.q, name: 'L1 on θ' },
-    { f: M.sincos, c: C.accent, name: 'L1 on (sin θ, cos θ)' },
-    { f: M.sindiff, c: C.ink, name: '|sin Δθ|' },
+    { f: M.sincos, c: C.ink, name: 'L1 on (sin θ, cos θ)' },
+    { f: M.sindiff, c: C.ink2, dash: [5, 4], name: '|sin Δθ|' },
   ];
   const tip = (c, a, d) => T.P(c[0] + d * Math.cos(a), c[1] + d * Math.sin(a));
 
@@ -99,16 +99,16 @@
     ax = TUD.axes(g, AR, { x: [-180, 180], y: [0, 7], xticks: [-180, -90, 0, 90, 180], yticks: [0, 1, 2, 3, 4, 5, 6], xlabel: 'predicted yaw (deg)', ylabel: 'loss' });
     const gl = disp.g, cs = CURVES(), xs = [];
     for (let i = 0; i <= 720; i++) xs.push(-180 + i * 0.5);
-    cs.forEach((cv) => TUD.plotLine(g, ax, xs, xs.map((d) => cv.f(d * D2R, gl)), { color: cv.c }));
+    cs.forEach((cv) => TUD.plotLine(g, ax, xs, xs.map((d) => cv.f(d * D2R, gl)), { color: cv.c, dash: cv.dash }));
     const xg = ax.X(gl / D2R), xp = ax.X(disp.p / D2R);
     g.strokeStyle = C.good; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(xg, AR.y + 16); g.lineTo(xg, AR.y + AR.h); g.stroke(); g.setLineDash([]);
-    g.strokeStyle = C.hi; g.lineWidth = 1.5; g.beginPath(); g.moveTo(xp, AR.y + 16); g.lineTo(xp, AR.y + AR.h); g.stroke();
+    g.strokeStyle = C.accent; g.lineWidth = 2; g.beginPath(); g.moveTo(xp, AR.y + 16); g.lineTo(xp, AR.y + AR.h); g.stroke();
     const right = xp >= xg;
     TUD.label(g, 'θ', xg + (right ? -4 : 4), AR.y + 8, { serif: true, size: 14, color: C.good, align: right ? 'right' : 'left' });
-    TUD.label(g, 'θ̂', xp + (right ? 4 : -4), AR.y + 8, { serif: true, size: 14, color: C.hi, align: right ? 'left' : 'right' });
+    TUD.label(g, 'θ̂', xp + (right ? 4 : -4), AR.y + 8, { serif: true, size: 14, color: C.accent, align: right ? 'left' : 'right' });
     cs.forEach((cv) => { g.fillStyle = cv.c; g.beginPath(); g.arc(xp, ax.Y(Math.min(7, cv.f(disp.p, gl))), 4.5, 0, 7); g.fill(); });
     TUD.handle(g, xp, AR.y + AR.h, { active: drag === 'plot' });
-    TUD.legend(g, AR.x - 40, 16, cs.map((cv) => ({ label: cv.name, color: cv.c, kind: 'line' })));
+    TUD.legend(g, AR.x - 40, 16, cs.map((cv) => ({ label: cv.name, color: cv.c, kind: cv.dash ? 'dash' : 'line' })));
 
     /* direction bins of the classifier */
     const gb = M.dirBin(gl);
@@ -116,7 +116,7 @@
       g.fillStyle = TUD.a(C.ink2, k === 0 ? 0.3 : 0.1); g.fillRect(ax.X(a), SY0, ax.X(b) - ax.X(a), SY1 - SY0);
       TUD.label(g, 'bin ' + k, (ax.X(a) + ax.X(b)) / 2, (SY0 + SY1) / 2, { color: C.ink, align: 'center', weight: k === gb ? 700 : 400 });
     });
-    g.strokeStyle = C.hi; g.lineWidth = 1.5; g.beginPath(); g.moveTo(xp, SY0 - 3); g.lineTo(xp, SY1 + 3); g.stroke();
+    g.strokeStyle = C.accent; g.lineWidth = 2; g.beginPath(); g.moveTo(xp, SY0 - 3); g.lineTo(xp, SY1 + 3); g.stroke();
     TUD.label(g, 'direction', AR.x - 8, (SY0 + SY1) / 2, { align: 'right' });
   }, { caption: 'bird’s-eye view and loss versus predicted yaw', label: 'Bird’s-eye view of the box with its label and predicted heading under augmentation, and the loss of three yaw encodings as a function of the prediction' });
 
@@ -142,7 +142,7 @@
   const roSC = P.readout('L1 on (sin, cos)');
   const roSD = P.readout('|sin &Delta;<i>&theta;</i>|, &Delta;<i>&theta;</i> = ' + TH + ' &minus; <i>&theta;</i>');
   const roBin = P.readout('direction bin <i>&theta;</i>, ' + TH);
-  const roDec = P.readout('atan2(sin ' + TH + ', cos ' + TH + ')');
+  const roDec = P.readout('(sin ' + TH + ', cos ' + TH + ')');   // the decoded angle atan2(sin, cos) is the slider value
   const roLab = P.readout('training label');
   const f3 = (v) => TUD.fmt(v, 3), sgn = (v, d) => (v < 0 ? '&minus;' : '') + TUD.fmt(Math.abs(v), d || 0);
   const RULE = { none: '<i>&theta;</i>', y: '&minus;<i>&theta;</i>', x: '&pi; &minus; <i>&theta;</i>' };
@@ -152,10 +152,11 @@
     const bg = M.dirBin(g), bp = M.dirBin(p);
     roBin(bg + ', ' + bp + (bg === bp ? '' : ' <span style="color:var(--neg)">(differ)</span>'));
     const s = Math.sin(p), c = Math.cos(p);
-    roDec('(' + sgn(s, 2) + ', ' + sgn(c, 2) + ') &rarr; ' + sgn(Math.atan2(s, c) / D2R) + '&deg;');
+    roDec('(' + sgn(s, 2) + ', ' + sgn(c, 2) + ')');
     const deg0 = (a) => sgn(Math.round(a / D2R)) + '&deg;';
     if (!upd && (flip !== 'none' || rot !== 0)) roLab(deg0(g) + ' <span style="color:var(--neg)">(should be ' + deg0(truth()) + ')</span>');
-    else roLab(deg0(g) + (flip !== 'none' || rot !== 0 ? ' = <span class="math">' + RULE[flip] + (rot !== 0 ? ' ' + (rot > 0 ? '+' : '&minus;') + ' ' + Math.abs(rot) + '&deg;' : '') + '</span>' : ''));
+    else if (flip === 'none' && rot === 0) roLab('<i>&theta;</i> <span style="color:var(--ink2);font-weight:400">(no augmentation)</span>');   // without augmentation the label is the slider value
+    else roLab(deg0(g) + ' = <span class="math">' + RULE[flip] + (rot !== 0 ? ' ' + (rot > 0 ? '+' : '&minus;') + ' ' + Math.abs(rot) + '&deg;' : '') + '</span>');
   }
 
   const run = TUD.loop((dt) => {
@@ -186,15 +187,15 @@
       a: 'sin(<span class="math">&theta;&#770;</span> &minus; <i>&theta;</i>) has period &pi;: a prediction reversed by 180&deg; has zero regression loss, so the loss cannot tell the front of a car from its back, and a classifier decides the direction. Both sin&nbsp;<i>&theta;</i> and cos&nbsp;<i>&theta;</i> change sign when <i>&theta;</i> changes by &pi;, so the (sin, cos) loss penalizes a reversed box (2.73 for 30&deg; against &minus;150&deg;).',
       show: () => show({ gt: 30, pr: -150, flash: [sP] }) },
     { q: 'A team adds global rotation augmentation to their lidar detector: each training frame is rotated about the vertical axis by a random angle between &minus;45&deg; and 45&deg;. They rotate the points and the box centers, but leave the yaw labels unchanged. What does this do to training, and how should the labels be updated?',
-      a: 'The boxes no longer match the points: each label is off by the sampled angle, up to 45&deg;. The network gets orientation targets that contradict the observed shape, so its headings become less accurate, and the IoU and AP drop with them. The yaw must be rotated with the scene: <i>&theta;</i> + <i>a</i> for a yaw measured counterclockwise from <i>x</i>, or <i>&theta;</i> &minus; <i>a</i> for View-of-Delft, whose yaw is a rotation about &minus;<i>z</i> (Practicum 4).',
+      a: 'The boxes no longer match the points: each label is off by the sampled angle, up to 45&deg;. The network gets orientation targets that contradict the observed shape, so its headings become less accurate, and the IoU and AP drop with them. The yaw must be rotated with the scene: <i>&theta;</i> + <i>a</i> for a yaw measured counter-clockwise from <i>x</i>, or <i>&theta;</i> &minus; <i>a</i> for View-of-Delft, whose yaw is a rotation about &minus;<i>z</i> (Practicum 4).',
       show: () => show({ gt: 60, pr: 90, rot: 30, upd: false, flash: [sR, tU] }) },
     { q: 'In a PointPainting-style fusion detector, each lidar point is projected into the camera image to fetch the semantic scores at its pixel. A student applies random rotation and mirror augmentation to the point clouds only. Why are the painted scores now wrong, and how can the augmentation be kept consistent between the sensors?',
       a: 'The projection still uses the original lidar-to-camera extrinsics, so augmented points land on the wrong pixels and take the scores of other objects or the background. Consistent options: paint the points before augmenting them, so the scores travel with the points; or store the augmentation and apply its inverse to the points (equivalently, update the extrinsics) before projecting. Transforming the image alone does not work for a rotation about the vertical axis, because the rotated view contains content the camera never saw.' },
     { q: 'True or false: KITTI 3D AP at an IoU threshold of 0.7 penalizes a car box that is perfect except that its heading is reversed by 180&deg;. Justify in one sentence.',
       a: 'False. A box rotated by 180&deg; about its center covers the same volume, so its IoU with the ground truth is 1 and it counts as a true positive; KITTI therefore also reports the average orientation similarity (AOS), which weights each true positive by (1 + cos&nbsp;&Delta;<i>&theta;</i>)/2, here 0.',
       show: () => show({ gt: 30, pr: -150 }) },
-    { deeper: true, q: 'Practicum 4 subtracts the rotation angle from the View-of-Delft yaw instead of adding it. Why? And what decides whether a mirror maps the yaw to &minus;<i>&theta;</i> or to &pi; &minus; <i>&theta;</i>? Give the label of a car with <i>&theta;</i> = 30&deg; (counterclockwise from <i>x</i>) after <i>y</i> &#8614; &minus;<i>y</i> followed by a 20&deg; rotation.',
-      a: 'The View-of-Delft yaw is a rotation about the &minus;<i>z</i> axis, positive clockwise seen from above, so a counterclockwise scene rotation by <i>a</i> decreases it to yaw &minus; <i>a</i>. Flipping the coordinate perpendicular to the zero direction of the angle gives &minus;<i>&theta;</i> (<i>y</i> &#8614; &minus;<i>y</i> with <i>&theta;</i> from <i>x</i>); flipping the coordinate along the zero direction gives &pi; &minus; <i>&theta;</i> (<i>x</i> &#8614; &minus;<i>x</i>, or a left-right image flip for KITTI&rsquo;s rotation_y, which is measured from the camera <i>x</i> axis). Example: &minus;30&deg; + 20&deg; = &minus;10&deg;. Check such rules by drawing the augmented boxes on the augmented points.',
+    { deeper: true, q: 'Practicum 4 subtracts the rotation angle from the View-of-Delft yaw instead of adding it. Why? And what decides whether a mirror maps the yaw to &minus;<i>&theta;</i> or to &pi; &minus; <i>&theta;</i>? Give the label of a car with <i>&theta;</i> = 30&deg; (counter-clockwise from <i>x</i>) after <i>y</i> &#8614; &minus;<i>y</i> followed by a 20&deg; rotation.',
+      a: 'The View-of-Delft yaw is a rotation about the &minus;<i>z</i> axis, positive clockwise seen from above, so a counter-clockwise scene rotation by <i>a</i> decreases it to yaw &minus; <i>a</i>. Flipping the coordinate perpendicular to the zero direction of the angle gives &minus;<i>&theta;</i> (<i>y</i> &#8614; &minus;<i>y</i> with <i>&theta;</i> from <i>x</i>); flipping the coordinate along the zero direction gives &pi; &minus; <i>&theta;</i> (<i>x</i> &#8614; &minus;<i>x</i>, or a left-right image flip for KITTI&rsquo;s rotation_y, which is measured from the camera <i>x</i> axis). Example: &minus;30&deg; + 20&deg; = &minus;10&deg;. Check such rules by drawing the augmented boxes on the augmented points.',
       show: () => show({ gt: 30, pr: -10, flip: 'y', rot: 20, flash: [sF, sR] }) },
     { deeper: true, q: 'The rotation head outputs (sin, cos) = (0.42, &minus;0.30). Which yaw does the network predict, and why does it not matter that the pair does not have unit norm?',
       a: 'atan2(0.42, &minus;0.30) = 180&deg; &minus; arctan(0.42/0.30) = 180&deg; &minus; 54.5&deg; = 125.5&deg;. atan2 uses only the direction of the vector (cos, sin), not its length (here 0.52), so no normalization is needed at inference; the L1 loss pulls the pair toward the unit circle during training.',

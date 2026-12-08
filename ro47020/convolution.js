@@ -7,7 +7,7 @@
     goal: 'Relate the kernel weights to what a convolution computes, explain weight sharing and locality from its weight matrix, and compute how stride, padding and dilation set the output size.',
   });
 
-  let img, ker = [0, 0, 0, 0, 1, 0, 0, 0, 0];
+  let img, ker = [-1, 0, 1, -2, 0, 2, -1, 0, 1];     // default Sobel x: signed output shows what the kernel does at a glance
   /* The whole output is always shown at once. `playing` runs an optional animation that reveals the output pixel by pixel (reveal = true);
      any change of a setting, a click on the output or the slider ends it and shows the full output again. */
   let S = 1, Pd = 0, D = 1, mode = 'zeros', idx = 0, playing = false, reveal = false, acc = 0, brush = 1, row1 = 0;
@@ -46,7 +46,7 @@
   const sIn = P.seg({ name: 'input', tip: 'Click or drag on the input to paint or erase pixels.', value: 'shapes',
     options: [{ v: 'shapes', label: 'shapes' }, { v: 'line', label: 'line' }, { v: 'impulse', label: 'impulse' }, { v: 'edge', label: 'edge' }, { v: 'noise', label: 'noise' }],
     onPick: (v) => { img = IMAGES[v](); changed(); } });
-  const sK = P.seg({ name: 'kernel', tip: 'Arrows: kernels that move the image by one pixel. Every weight can also be edited below.', value: 'identity',
+  const sK = P.seg({ name: 'kernel', tip: 'Arrows: kernels that move the image by one pixel. Every weight can also be edited below.', value: 'sobelx',
     options: [{ v: 'identity', label: 'identity' }, { v: 'up', label: '&uarr;' }, { v: 'down', label: '&darr;' }, { v: 'left', label: '&larr;' }, { v: 'right', label: '&rarr;' },
       { v: 'box', label: 'box' }, { v: 'sobelx', label: 'Sobel <i>x</i>' }, { v: 'sobely', label: 'Sobel <i>y</i>' }],
     onPick: (v) => { ker = KERNELS[v].slice(); syncKernel(); changed(); } });
@@ -67,19 +67,28 @@
   const sD = P.slider({ sym: 'D', name: 'dilation', tip: 'Spacing between the taps of the kernel.', min: 1, max: 3, value: 1, onInput: (v) => { D = v; changed(); } });
   const pos = P.slider({ name: 'output pixel', min: 0, max: 63, value: 0, fmt: (v) => (O > 0 ? (v + 1) + ' / ' + O * O : '&ndash;'),
     onInput: (v) => { idx = v; stopAnim(); updateDom(); } });
-  const [bPlay] = P.buttons([{ label: 'Animate', primary: true, onClick: () => { if (playing) stopAnim(); else startAnim(); } }]);
-  function syncPlay() { bPlay.textContent = playing ? 'Stop' : 'Animate'; }
-  function startAnim() { if (O <= 0) return; idx = 0; acc = 0; reveal = true; playing = true; syncPlay(); run.start(); updateDom(); }
-  function stopAnim() { playing = false; reveal = false; syncPlay(); run.start(); }
+  /* standard Step / Play / Reset: Step moves the window to the next output pixel (full output stays visible),
+     Play reveals the output pixel by pixel from the first one, Pause or any change shows the full output again */
+  const player = TUD.player(P, {
+    step: () => { stopAnim(); if (O > 0) { idx = (idx + 1) % (O * O); updateDom(); run.start(); } },
+    play: (on) => {
+      if (on && O > 0) { idx = 0; acc = 0; reveal = true; playing = true; } else { playing = false; reveal = false; }
+      updateDom(); run.start();
+    },
+    reset: () => setAll({ img: 'shapes', k: 'sobelx' }),     // Reset means the default settings on every page, with the full result shown
+  });
+  function stopAnim() { if (playing) player.setPlaying(false); reveal = false; run.start(); }
 
   /* ---------- 2-D figure ---------- */
-  const IX = 24 + 2 * CS, IY = 40 + 2 * CS, KX = 478, KY = 190, OX = 640;
+  const TOP = 60, IX = 24 + 2 * CS, IY = TOP + 2 * CS, KX = 478, KY = TOP + 150, OX = 640;
   const outCell = () => Math.min(CS, 330 / Math.max(1, O));
-  const outOrigin = () => { const co = outCell(); return [OX, 40 + (14 * CS - O * co) / 2, co]; };
+  const outOrigin = () => { const co = outCell(); return [OX, TOP + (14 * CS - O * co) / 2, co]; };
   const f1 = (v) => TUD.fmt(v, 1);
 
-  const view = P.canvas(1000, 460, (g) => {
-    TUD.label(g, 'input', 24, 20, { weight: 600, size: 13 }); TUD.label(g, 'kernel', KX, 20, { weight: 600, size: 13 }); TUD.label(g, 'output', OX, 20, { weight: 600, size: 13 });
+  const view = P.canvas(1000, TOP + 14 * CS + 12, (g) => {
+    TUD.legend(g, 16, 16, [{ label: '> 0', color: C.accent, kind: 'box' }, { label: '< 0', color: C.neg, kind: 'box' }, { label: 'padding', color: C.ink2, kind: 'dash' },
+      { label: 'current window and output pixel', color: C.hi, kind: 'box' }]);
+    TUD.label(g, 'input', 24, TOP - 12, { weight: 600, size: 13 }); TUD.label(g, 'kernel', KX, KY - 18, { weight: 600, size: 13 }); TUD.label(g, 'output', OX, TOP - 12, { weight: 600, size: 13 });
     /* padding ring: the values the padding mode puts there, dashed outline */
     for (let r = -Pd; r < N + Pd; r++) for (let c = -Pd; c < N + Pd; c++) {
       if (r >= 0 && r < N && c >= 0 && c < N) continue;
@@ -101,7 +110,7 @@
     g.shadowColor = C.hi; g.shadowBlur = C.glow; g.strokeStyle = C.hi; g.lineWidth = 2.5;
     taps.forEach(([x, y]) => g.strokeRect(x + 1.5, y + 1.5, CS - 3, CS - 3));
     g.shadowBlur = 0;
-    if (near) taps.forEach(([x, y, ky, kx]) => { const [r, c] = tap(oy, ox, ky, kx), v = at(r, c); TUD.label(g, f1(v), x + CS / 2, y + CS / 2, { align: 'center', size: 11, weight: 600, mono: true, color: TUD.grayText(v) }); });
+    /* no numbers on the image: the window values and the sum are in the strip under the figure */
 
     const kc = 34;
     for (let ky = 0; ky < K; ky++) for (let kx = 0; kx < K; kx++) {
@@ -121,13 +130,11 @@
       if (!reveal || i <= idx) {
         g.fillStyle = C.surface2; g.fillRect(x + 1, y + 1, co - 2, co - 2);
         g.fillStyle = TUD.div(out[i], scale); g.fillRect(x + 1, y + 1, co - 2, co - 2);
-        if (co >= 24) TUD.label(g, f1(out[i]), x + co / 2, y + co / 2, { align: 'center', size: 10, mono: true, color: C.ink });
       } else { g.strokeStyle = C.line; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, co - 1, co - 1); }
     }
     g.shadowColor = C.hi; g.shadowBlur = C.glow; g.strokeStyle = C.hi; g.lineWidth = 2.5;
     g.strokeRect(ox0 + cur.x * co + 1, oy0 + cur.y * co + 1, co - 2, co - 2); g.shadowBlur = 0;
-    TUD.legend(g, OX, 40 + 14 * CS + 14, [{ label: '> 0', color: C.accent, kind: 'box' }, { label: '< 0', color: C.neg, kind: 'box' }, { label: 'padding', color: C.ink2, kind: 'dash' }, { label: 'current window', color: C.hi, kind: 'box' }]);
-  }, { label: 'Input image with padding, kernel and output' });
+  }, { caption: 'input, kernel and output', label: 'Input image with padding, kernel and output' });
 
   /* painting on the input (toggles: the first cell decides paint or erase), hovering on the output */
   let painting = false;
@@ -158,7 +165,7 @@
   calc.append(TUD.el('div', { style: 'text-align:center' }, TUD.el('div', { class: 'cap' }, 'sum'), csum));
 
   /* ---------- 1-D convolution as a matrix: y = W x for an input of length 6 and a 3-tap kernel, same S, P, D and padding mode ---------- */
-  const TAPC = () => [C.accent, C.q, C.good];
+  const TAPC = () => [C.q, C.accent2, C.ink2];     // tap identity only; accent (positive) and good (ground truth) keep their meaning elsewhere
   const SUBS = ['₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'];
   const MX = 130, MY = 64, MW = 64, MH = 28, PX0 = 610, XC = MX + N1 * MW + 40;
   let mat = M.matrix1d(N1, K, S, Pd, D, mode);
@@ -232,7 +239,7 @@
   const run = TUD.loop((dt) => {
     if (playing && O > 0) {
       acc += dt * 3;
-      while (acc >= 1 && playing) { acc -= 1; if (idx >= O * O - 1) { playing = false; reveal = false; syncPlay(); } else idx++; }
+      while (acc >= 1 && playing) { acc -= 1; if (idx >= O * O - 1) player.setPlaying(false); else idx++; }
       updateDom();
     }
     const oy = O > 0 ? (idx / O) | 0 : 0, ox = O > 0 ? idx % O : 0, k = TUD.reduceMotion ? 1 : 1 - Math.exp(-16 * dt);
@@ -243,7 +250,7 @@
     return (playing && O > 0) || moving;
   });
   function changed(keep) {
-    playing = false; reveal = false; syncPlay();
+    if (playing) player.setPlaying(false); reveal = false;
     recompute(); mat = M.matrix1d(N1, K, S, Pd, D, mode); row1 = Math.min(row1, Math.max(0, mat.O - 1));
     if (!keep) idx = Math.min(idx, O * O - 1);
     updateDom(); run.start(); view.redraw(); mview.redraw();
@@ -256,7 +263,7 @@
     S = o.S || 1; sS.set(S, true); Pd = o.P || 0; sP.set(Pd, true); D = o.D || 1; sD.set(D, true);
     mode = o.mode || 'zeros'; sM.set(mode, true); row1 = o.row || 0;
     recompute(); mat = M.matrix1d(N1, K, S, Pd, D, mode);
-    idx = o.idx != null ? Math.min(o.idx, O * O - 1) : Math.max(0, Math.min(2 * O + 2, O * O - 1)); playing = false; reveal = false; syncPlay(); updateDom(); run.start(); mview.redraw();
+    idx = o.idx != null ? Math.min(o.idx, O * O - 1) : Math.max(0, Math.min(2 * O + 2, O * O - 1)); if (playing) player.setPlaying(false); reveal = false; updateDom(); run.start(); mview.redraw();
     (o.flash || []).forEach((c) => c.flash());
   }
 
@@ -284,5 +291,5 @@
       show: () => setAll({ img: 'edge', k: 'sobely', P: 1, mode: 'zeros', idx: 99, flash: [sM] }) },
   ]);
 
-  syncKernel(); recompute(); idx = Math.min(2 * O + 2, O * O - 1); playing = false; reveal = false; syncPlay(); updateDom(); run.start();
+  syncKernel(); recompute(); idx = Math.min(2 * O + 2, O * O - 1); updateDom(); run.start();
 })();

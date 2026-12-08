@@ -31,7 +31,7 @@
   const player = TUD.player(P, {
     step: () => { player.setPlaying(false); if (shown >= run.path.length - 1) shown = 0; shown++; redrawAll(); },
     play: (on) => { playing = on; if (on) { if (shown >= run.path.length - 1) shown = 0; acc = 0; loop.start(); } },
-    reset: () => { shown = 0; redrawAll(); },
+    reset: () => setup({ kappa: 30, eta: ETA0 }),     // back to the default settings, full path shown (not an empty plot)
   });
   function setExact(s, v, text) { s.set(v, true); s.el.querySelector('output').innerHTML = text; }
   function setEta(v) { eta = v; setExact(sEta, Math.log10(v), fEta(v)); }
@@ -100,15 +100,20 @@
     TUD.refLine(g, ax, TOL, {});
     if (rateOK()) {
       const rho = M.rho(lams, eta, effMu()), ks = [], ys = [];
-      for (let k = 0; k <= xmax; k += Math.max(1, xmax / 100)) { ks.push(k); ys.push(Math.max(1e-7, Math.min(1e3, run.L[0] * Math.pow(rho, 2 * k)))); }
+      /* the rate line ends where it meets the bottom axis (1e-6), like the loss curve */
+      for (let k = 0; k <= xmax; k += Math.max(1, xmax / 100)) {
+        const v = run.L[0] * Math.pow(rho, 2 * k);
+        if (v < 1e-6) { const kc = Math.log(1e-6 / run.L[0]) / (2 * Math.log(rho)); if (isFinite(kc) && kc > 0) { ks.push(kc); ys.push(1e-6); } break; }
+        ks.push(k); ys.push(Math.min(1e3, v));
+      }
       TUD.plotLine(g, ax, ks, ys, { color: C.q, width: 1.5, dash: [5, 4] });
     }
     const ks = [], ls = [];
-    for (let k = 0; k <= n; k++) { ks.push(k); ls.push(Math.max(1e-7, Math.min(1e3, run.L[k]))); }
+    for (let k = 0; k <= n; k++) { ks.push(k); ls.push(Math.max(1e-6, Math.min(1e3, run.L[k]))); }
     TUD.plotLine(g, ax, ks, ls, { color: C.accent, width: isFinite(B) ? 1.2 : 2 });
     const yc = Math.max(1e-6, Math.min(1e2, run.L[n]));
     g.fillStyle = C.hi; g.beginPath(); g.arc(ax.X(n), ax.Y(yc), 4.5, 0, 7); g.fill();
-  }, { label: 'Contour lines of the loss with the optimizer path, and the loss versus iteration' });
+  }, { caption: 'loss contours with the optimizer path, and loss versus iteration', label: 'Contour lines of the loss with the optimizer path, and the loss versus iteration' });
 
   TUD.drag(view, {
     hit: (x, y) => (x >= BOX.x && x <= BOX.x + BOX.w && y >= BOX.y && y <= BOX.y + BOX.h ? 'start' : null),
@@ -157,8 +162,7 @@
     B = o.B || Infinity; sB.set(isFinite(B) ? B : 'full', true);
     setEta(o.eta);
     mu = o.mu || 0; setExact(sMu, mu, TUD.fmt(mu, 2));
-    start = START.slice(); changed(true);
-    shown = 0; player.setPlaying(true);
+    start = START.slice(); changed(true);   // shows the full path, not playing, like a control change
     (o.flash || []).forEach((c) => c.flash());
   }
 

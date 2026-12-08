@@ -50,7 +50,7 @@
       path.push([x, y]); L.push(l);
       if (hit < 0 && l < T) hit = k;
       if (!isFinite(l) || l > 1e6) { diverged = true; break; }
-      if (!sd && l < 1e-7) break;        // below the plotted range
+      if (!sd && l < 1e-6) break;        // the loss plot ends at 1e-6: stop there so the curve and the current iterate end on its bottom axis
     }
     return { path, L, hit, diverged };
   };

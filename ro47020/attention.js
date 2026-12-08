@@ -27,6 +27,8 @@
   const tB = P.toggle({ name: 'count biases', tip: 'Biases of the linear layers, as in PyTorch. The formulas of the 2017 paper omit them.', value: bias, onChange: (v) => { bias = v; update(); } });
 
   /* ---------- figure 1: block diagram of one layer ---------- */
+  const SHAPES = ': tensor shapes (tokens × features) and weight shapes';
+  const CAPS = { enc: 'encoder layer' + SHAPES, dec: 'decoder layer, decoder-only with causal mask' + SHAPES, cross: 'decoder layer, cross-attention and feed-forward sublayers' + SHAPES };
   const B = {};
   function layout() {
     const cross = mode === 'cross';
@@ -46,15 +48,16 @@
       LN2: { x: 245, y: 310, w: 105, h: 40, t: 'norm' },
       Y: { x: 30, y: 300, w: 90, h: 60, t: 'tensor' },
     });
-    const side = (v) => 24 + 9 * Math.log2(v), cw = side(n()), ch = side(mode === 'cross' ? m() : n());
+    /* rows = queries (n), columns = keys (m in cross-attention, else n) */
+    const side = (v) => 24 + 9 * Math.log2(v), cw = side(mode === 'cross' ? m() : n()), ch = side(n());
     const copies = Math.min(h, 5) - 1;
     B.A = { x: 440, y: 130 - ch / 2, w: cw + copies * 5, h: ch + copies * 5, cw, ch, copies, t: 'attn' };
   }
   const sub = (g, base, s, cx, cy, o2) => {
-    o2 = o2 || {}; g.font = TUD.font(o2.size || 14, 600); const w1 = g.measureText(base).width; g.font = TUD.font(10, 600); const w2 = s ? g.measureText(s).width : 0;
+    o2 = o2 || {}; g.font = TUD.font(o2.size || 14, 600); const w1 = g.measureText(base).width; g.font = TUD.font(11, 600); const w2 = s ? g.measureText(s).width : 0;
     const x0 = cx - (w1 + w2) / 2;
     TUD.label(g, base, x0, cy, { color: o2.color || C.ink, size: o2.size || 14, weight: 600 });
-    if (s) TUD.label(g, s, x0 + w1 + 1, cy + 4, { color: o2.color || C.ink, size: 10, weight: 600 });
+    if (s) TUD.label(g, s, x0 + w1 + 1, cy + 4, { color: o2.color || C.ink, size: 11, weight: 600 });
   };
   const COL = { tensor: () => C.accent, weight: () => C.q, norm: () => C.ink2, attn: () => C.accent };
   function box(g, id, name, s, shape) {
@@ -64,8 +67,11 @@
     g.strokeStyle = col; g.lineWidth = hov === id ? 2.5 : 1.5; g.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
     sub(g, name, s, b.x + b.w / 2, b.y + (shape ? b.h / 2 - 8 : b.h / 2));
     if (shape) {
-      let fs = 12; g.font = TUD.font(fs, 400, 'mono'); while (fs > 8 && g.measureText(shape).width > b.w - 6) { fs -= 0.5; g.font = TUD.font(fs, 400, 'mono'); }
-      TUD.label(g, shape, b.x + b.w / 2, b.y + b.h / 2 + 9, { align: 'center', size: fs, mono: true, color: C.ink2 });
+      /* 12 px, at least 11 px; drop the thousands separators if the shape is still too wide (12,288×12,288 in an 80 px box) */
+      const fits = (t, f) => { g.font = TUD.font(f, 400, 'mono'); return g.measureText(t).width <= b.w - 6; };
+      let t = shape, fs = 12;
+      if (!fits(t, 12)) { fs = 11; if (!fits(t, 11)) t = shape.replace(/,/g, ''); }
+      TUD.label(g, t, b.x + b.w / 2, b.y + b.h / 2 + 9, { align: 'center', size: fs, mono: true, color: C.ink2 });
     }
   }
   const ar = (g, pts) => {
@@ -79,19 +85,22 @@
   function heads(g, b, k) {
     if (!sh().divisible) return;
     const nh = Math.min(h, 24), w = (b.w - 2) / nh;
-    for (let i = 0; i < nh; i++) { g.fillStyle = i === 0 ? C.hi : TUD.a(C.accent, i % 2 ? 0.55 : 0.3); g.fillRect(b.x + 1 + i * w, b.y + b.h - 6, Math.max(1, w - (nh > 12 ? 0 : 1)), 5); }
+    /* head 1 (the head drawn in the second figure) at full alpha; hi only while a query of that figure is hovered */
+    for (let i = 0; i < nh; i++) { g.fillStyle = i === 0 ? (qsel != null ? C.hi : C.accent) : TUD.a(C.accent, i % 2 ? 0.55 : 0.3); g.fillRect(b.x + 1 + i * w, b.y + b.h - 6, Math.max(1, w - (nh > 12 ? 0 : 1)), 5); }
   }
   const sh = () => M.shape(o());
+  /* causal mask: keys after the query, i.e. the triangle above the diagonal (rows = queries, columns = keys) */
   function hatchTri(g, x, y, w, hh, col) {
-    g.save(); g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + hh); g.lineTo(x + w, y + hh); g.closePath(); g.clip();
+    g.save(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y + hh); g.closePath(); g.clip();
     g.fillStyle = TUD.a(col, 0.12); g.fillRect(x, y, w, hh); g.strokeStyle = TUD.a(col, 0.55); g.lineWidth = 1;
     for (let t = -hh; t < w; t += 6) { g.beginPath(); g.moveTo(x + t, y + hh); g.lineTo(x + t + hh, y); g.stroke(); }
     g.restore();
   }
   const diag = P.canvas(1000, 420, (g) => {
     layout();
-    const S = sh(), dk = S.divisible ? String(S.dk) : '', N = n(), Mm = m(), cross = mode === 'cross';
-    TUD.label(g, mode === 'enc' ? 'encoder layer' : mode === 'dec' ? 'decoder layer (decoder-only, causal mask)' : 'decoder layer: cross-attention sublayer and feed-forward sublayer', 30, 14, { color: C.ink, weight: 600 });
+    const S = sh(), N = n(), Mm = m(), cross = mode === 'cross';
+    TUD.legend(g, 16, 16, [{ label: 'tensor', color: C.accent, kind: 'box' }, { label: 'weight', color: C.q, kind: 'box' }, { label: 'LayerNorm', color: C.ink2, kind: 'box' }]
+      .concat(mode === 'dec' ? [{ label: 'masked', color: C.neg, kind: 'box' }] : []));
     /* residual paths */
     g.strokeStyle = C.ink2; g.lineWidth = 1.3; g.setLineDash([5, 4]);
     g.beginPath(); g.moveTo(75, B.X.y); g.lineTo(75, 34); g.lineTo(845, 34); g.lineTo(845, 119); g.stroke();
@@ -127,8 +136,9 @@
     const kv = cross ? Mm : N;
     box(g, 'Q', 'Q', '', sz(N, d)); box(g, 'K', 'K', '', sz(kv, d)); box(g, 'V', 'V', '', sz(kv, d));
     ['Q', 'K', 'V'].forEach((k) => heads(g, B[k], k));
-    TUD.label(g, S.divisible ? h + (h === 1 ? ' head' : ' heads') + ', dₖ = ' + dk : 'width not divisible by h', 335, 222, { align: 'center', size: 11, color: S.divisible ? C.ink2 : C.neg });
-    /* attention matrices: one per head, queries in columns, keys in rows */
+    /* d_k is in the readouts; the label only names the stripes */
+    TUD.label(g, S.divisible ? 'split into heads' : 'width not divisible by h', 335, 222, { align: 'center', size: 11, color: S.divisible ? C.ink2 : C.neg });
+    /* attention matrices: one per head, queries in rows, keys in columns */
     const col = hov === 'A' ? C.hi : C.accent;
     for (let c = A.copies; c >= 0; c--) {
       const x = A.x + c * 5, y = A.y + c * 5;
@@ -138,7 +148,7 @@
       if (!c && mode === 'dec') hatchTri(g, x + 1, y + 1, A.cw - 2, A.ch - 2, C.neg);
     }
     TUD.label(g, 'attention weights', A.x + A.cw / 2, A.y - 10, { align: 'center', size: 11 });
-    TUD.label(g, h + ' × ' + nf(kv) + '×' + nf(N), A.x + A.w / 2, Math.max(A.y + A.h + 11, 0), { align: 'center', size: 11, mono: true });
+    TUD.label(g, h + ' × ' + nf(N) + '×' + nf(kv), A.x + A.w / 2, Math.max(A.y + A.h + 11, 0), { align: 'center', size: 11, mono: true });
     box(g, 'CAT', 'concat', '', sz(N, d));
     box(g, 'WO', 'W', 'O', sz(d, d));
     box(g, 'LN1', 'LayerNorm', '', '');
@@ -148,7 +158,7 @@
     box(g, 'LN2', 'LayerNorm', '', ''); box(g, 'Y', 'output', '', sz(N, d));
     TUD.label(g, cross ? 'cross-attention' : 'multi-head self-attention', 500, 250, { align: 'center', color: C.ink2 });
     TUD.label(g, 'feed-forward network, applied to every token separately', 640, 284, { align: 'center', color: C.ink2 });
-  }, { caption: 'one transformer layer: tensor shapes (tokens × features) and weight shapes', label: 'Block diagram of one transformer layer with the shapes of all tensors and weight matrices' });
+  }, { caption: CAPS.enc, label: 'Block diagram of one transformer layer with the shapes of all tensors and weight matrices' });
   TUD.drag(diag, {
     hit: () => null,
     hover: (x, y) => {
@@ -177,18 +187,19 @@
     pattern();
     const N = n(), K = mode === 'cross' ? m() : N, x0 = 70, y0 = 46, S = 200;
     TUD.label(g, 'attention weights of head 1', x0, 16, { color: C.ink, weight: 600 });
-    TUD.label(g, 'queries →', x0, 34, { size: 11 });
-    TUD.label(g, 'keys ↓', x0 - 8, y0 + 8, { size: 11, align: 'right' });
+    TUD.label(g, 'keys →', x0, 34, { size: 11 });
+    TUD.label(g, 'queries ↓', x0 - 8, y0 + 8, { size: 11, align: 'right' });
     if (pat) {
+      /* rows = queries, columns = keys; pat[key][query] (attention-math.js) */
       const c = Math.min(S / Math.max(N, K), 26), gap = c > 8 ? 1 : 0;
-      TUD.cells(g, x0, y0, N, K, c, (j, i) => (mode === 'dec' && i > j ? TUD.a(C.neg, 0.12) : TUD.seq(Math.sqrt(pat[i][j]))), { gap });
-      if (qsel != null && qsel < N) { g.strokeStyle = C.hi; g.lineWidth = 2; g.strokeRect(x0 + qsel * c + 0.5, y0 + 0.5, c - 1, K * c - 1); }
+      TUD.cells(g, x0, y0, K, N, c, (i, j) => (mode === 'dec' && i > j ? TUD.a(C.neg, 0.12) : TUD.seq(Math.sqrt(pat[i][j]))), { gap });
+      if (qsel != null && qsel < N) { g.strokeStyle = C.hi; g.lineWidth = 2; g.strokeRect(x0 + 0.5, y0 + qsel * c + 0.5, K * c - 1, c - 1); }
       GR = { x0, y0, c, N, K };
     } else {
-      const w = S * Math.min(1, N / K), hh = S * Math.min(1, K / N);
+      const w = S * Math.min(1, K / N), hh = S * Math.min(1, N / K);
       g.fillStyle = TUD.a(C.accent, 0.18); g.fillRect(x0, y0, w, hh); g.strokeStyle = C.accent; g.lineWidth = 1.5; g.strokeRect(x0 + 0.5, y0 + 0.5, w - 1, hh - 1);
       if (mode === 'dec') hatchTri(g, x0 + 1, y0 + 1, w - 2, hh - 2, C.neg);
-      TUD.label(g, nf(K) + ' × ' + nf(N), x0 + w / 2, y0 + hh / 2, { align: 'center', mono: true, color: C.ink });
+      TUD.label(g, 'too large to draw', x0 + w / 2, y0 + hh / 2, { align: 'center', color: C.ink });
       GR = null;
     }
     /* parameter bars */
@@ -201,21 +212,21 @@
       if (parts.length === 2) sub2(g, parts[0], parts[1], bx - 12, y + rh / 2, sel); else TUD.label(g, c.name, bx - 12, y + rh / 2, { align: 'right', color: sel ? C.hi : C.ink });
       const w = Math.max(1, bw * c.v / vmax);
       g.fillStyle = sel ? C.hi : TUD.a(c.col, 0.75); g.fillRect(bx, y + 4, w, rh - 8);
-      TUD.label(g, nf(c.v), bx + w + 8, y + rh / 2, { mono: true, size: 11, color: sel ? C.hi : C.ink2 });
+      if (sel) TUD.label(g, nf(c.v), bx + w + 8, y + rh / 2, { mono: true, size: 11, color: C.hi });   // value of the hovered bar only
       bars.push({ id: c.id, y0: y, y1: y + rh });
     });
     const p = M.params(o()), tot = p.total;
-    TUD.label(g, 'feed-forward ' + Math.round(100 * p.ffn / tot) + '%, attention ' + Math.round(100 * p.attnAll / tot) + '%, LayerNorm ' + (100 * p.norm / tot < 1 ? '< 1' : Math.round(100 * p.norm / tot)) + '% of ' + nf(tot), 400, top + L.length * rh + 14, { size: 11 });
-  }, { caption: 'one head with random weights (each column sums to 1), and the parameters of the layer', label: 'Attention weights of one head and the number of parameters per component' });
+    TUD.label(g, 'feed-forward ' + Math.round(100 * p.ffn / tot) + '%, attention ' + Math.round(100 * p.attnAll / tot) + '%, LayerNorm ' + (100 * p.norm / tot < 1 ? '< 1' : Math.round(100 * p.norm / tot)) + '% of the parameters', 400, top + L.length * rh + 14, { size: 11 });
+  }, { caption: 'one head with random weights (each row sums to 1), and the parameters of the layer', label: 'Attention weights of one head and the number of parameters per component' });
   function sub2(g, base, s, xr, y, sel) {
-    g.font = TUD.font(12, 400); const w1 = g.measureText(base).width; g.font = TUD.font(10, 400); const w2 = g.measureText(s).width;
-    TUD.label(g, base, xr - w1 - w2 - 1, y, { color: sel ? C.hi : C.ink }); TUD.label(g, s, xr - w2, y + 4, { size: 10, color: sel ? C.hi : C.ink });
+    g.font = TUD.font(12, 400); const w1 = g.measureText(base).width; g.font = TUD.font(11, 400); const w2 = g.measureText(s).width;
+    TUD.label(g, base, xr - w1 - w2 - 1, y, { color: sel ? C.hi : C.ink }); TUD.label(g, s, xr - w2, y + 4, { size: 11, color: sel ? C.hi : C.ink });
   }
   TUD.drag(side, {
     hit: () => null,
     hover: (x, y) => {
       let q = null, id = null;
-      if (x != null && GR && x >= GR.x0 && x < GR.x0 + GR.N * GR.c && y >= GR.y0 && y < GR.y0 + GR.K * GR.c) q = Math.floor((x - GR.x0) / GR.c);
+      if (x != null && GR && x >= GR.x0 && x < GR.x0 + GR.K * GR.c && y >= GR.y0 && y < GR.y0 + GR.N * GR.c) q = Math.floor((y - GR.y0) / GR.c);
       if (x != null && x >= 400 && x <= 980) bars.forEach((b) => { if (y >= b.y0 && y < b.y1) id = b.id; });
       if (q !== qsel || id !== hov) { qsel = q; hov = id; side.redraw(); diag.redraw(); updateDom(); }
     },
@@ -225,7 +236,6 @@
   const roDk = P.readout('<i>d</i><sub>k</sub> = <i>d</i><sub>model</sub>/<i>h</i>');
   const roAt = P.readout('attention parameters');
   const roFf = P.readout('feed-forward parameters');
-  const roLn = P.readout('LayerNorm parameters');
   const roTot = P.readout('parameters per layer');
   const roEn = P.readout('attention-matrix entries');
   const roSel = P.readout('selected');
@@ -236,7 +246,7 @@
     WO: () => 'output projection, mixes the concatenated heads, ' + projTxt(),
     Q: () => 'queries, split into ' + h + ' heads of ' + (sh().divisible ? sh().dk : '?') + ' features',
     K: () => 'keys, split into ' + h + ' heads', V: () => 'values, split into ' + h + ' heads',
-    A: () => h + ' matrices of ' + (mode === 'cross' ? m() : n()) + ' keys × ' + n() + ' queries, no parameters',
+    A: () => h + ' matrices of ' + n() + ' queries × ' + (mode === 'cross' ? m() : n()) + ' keys, no parameters',
     CAT: () => 'head outputs (weighted sums of values) placed side by side',
     LN1: () => 'per token over ' + d + ' features, γ and β: ' + nf(2 * d) + ' parameters', LN2: () => 'per token over ' + d + ' features, γ and β: ' + nf(2 * d) + ' parameters',
     LN: () => M.params(o()).nLN + ' × 2' + '·' + d + ' = ' + nf(M.params(o()).norm),
@@ -252,15 +262,17 @@
     const S = sh(), p = M.params(o()), e = M.entries(o());
     roDk(S.divisible ? String(S.dk) : '<span style="color:var(--neg)">not an integer</span>');
     roAt((p.nAttn === 2 ? '2 × ' : '') + '4 × ' + nf(p.proj) + ' = ' + nf(p.attnAll));
-    roFf(nf(p.ffn)); roLn(p.nLN + ' × ' + nf(p.ln) + ' = ' + nf(p.norm)); roTot(nf(p.total));
+    roFf(nf(p.ffn)); roTot(nf(p.total));   // LayerNorm count: hover its bar
     roEn(h + ' × ' + nf(e.perHead) + ' = ' + nf(e.total) + (mode === 'dec' ? ', ' + nf(e.allowed) + ' not masked' : ''));
     let s = '&ndash;';
     if (hov && DESC[hov]) s = DESC[hov]();
-    else if (qsel != null && pat) { const col = pat.map((row) => row[qsel]), k = col.indexOf(Math.max(...col)); s = 'query ' + (qsel + 1) + ': largest weight ' + TUD.fmt(col[k], 2) + ' on key ' + (k + 1) + ', sum ' + TUD.fmt(col.reduce((a, b) => a + b, 0), 2) + (mode === 'dec' ? ', keys 1 to ' + (qsel + 1) : ''); }
-    roSel(s);
+    else if (qsel != null && pat) { const wq = pat.map((keyRow) => keyRow[qsel]), k = wq.indexOf(Math.max(...wq)); s = 'query ' + (qsel + 1) + ' (row): largest weight ' + TUD.fmt(wq[k], 2) + ' on key ' + (k + 1) + ', row sum ' + TUD.fmt(wq.reduce((a, b) => a + b, 0), 2) + (mode === 'dec' ? ', keys 1 to ' + (qsel + 1) : ''); }
+    roSel(TUD.cap(s));
   }
 
+  const capEl = diag.cv.parentNode.querySelector('.cap');
   function update() {
+    if (capEl) capEl.textContent = CAPS[mode];
     sM.el.style.opacity = mode === 'cross' ? 1 : 0.45; sM.input.disabled = mode !== 'cross';
     diag.redraw(); side.redraw(); updateDom();
   }
