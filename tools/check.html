@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page check</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 24px; color: #1d1d1d; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { margin: 4px 0 12px; color: #555; }
+  table { border-collapse: collapse; min-width: 640px; }
+  td, th { text-align: left; padding: 3px 14px 3px 0; border-bottom: 1px solid #e3e3e3; vertical-align: top; }
+  .ok { color: #0a7a5a; } .warn { color: #a85f00; } .fail { color: #a50034; font-weight: 600; }
+  iframe { position: absolute; left: -9999px; top: 0; width: 1200px; height: 1000px; border: 0; }
+  button, select { font: inherit; padding: 3px 10px; }
+</style>
+</head>
+<body>
+<h1>Page check</h1>
+<p>Loads every page of the site in a hidden frame and reports JavaScript errors and the structure of the page (goal, canvas, questions).
+  Needs the site to be served: <code>node tools/serve.js</code>, then open <code>/tools/check.html</code>. Optional: <code>?theme=black</code>, <code>?only=ro47020</code>.</p>
+<p><button id="run">Run again</button> <span id="sum"></span></p>
+<table id="t"><thead><tr><th>page</th><th>result</th><th>questions</th><th>details</th></tr></thead><tbody></tbody></table>
+<iframe id="f" title="page under test"></iframe>
+
+<script src="../js/catalog.js"></script>
+<script>
+(function () {
+  const qs = new URLSearchParams(location.search), theme = qs.get('theme') || 'white', only = qs.get('only');
+  const tb = document.querySelector('#t tbody'), sum = document.getElementById('sum'), frame = document.getElementById('f');
+
+  const load = (src) => new Promise((res) => { const s = document.createElement('script'); s.src = src; s.onload = s.onerror = res; document.head.append(s); });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  async function pages() {
+    await Promise.all(CATALOG.order.map((id) => load('../' + id + '/course.js')));
+    const out = [{ path: 'index.html', kind: 'home' }];
+    CATALOG.courses.filter((c) => !c.later && (!only || c.id === only)).forEach((c) => {
+      out.push({ path: c.id + '/index.html', kind: 'course' });
+      c.concepts.forEach((x) => out.push({ path: c.id + '/' + x.id + '.html', kind: 'concept' }));
+    });
+    return only ? out.slice(1) : out;
+  }
+
+  function open(path) {
+    return new Promise((res) => { frame.onload = () => res(); frame.src = '../' + path + '?theme=' + theme; });
+  }
+
+  async function check(p) {
+    const r = { err: [], warn: [], q: '' };
+    await open(p.path);
+    await sleep(p.kind === 'concept' ? 1500 : 600);
+    let d; try { d = frame.contentDocument; } catch (e) { r.err.push('cannot read the page'); return r; }
+    const je = d.getElementById('jserr');
+    if (je) r.err.push(je.textContent.trim().split('\n')[0]);
+    if (/Unknown course/.test(d.body.textContent)) r.err.push('unknown course');
+    if (!d.querySelector('main')) r.err.push('page is empty');
+    if (p.kind === 'concept') {
+      if (!d.querySelector('canvas')) r.err.push('no canvas');
+      if (!d.querySelector('.goal')) r.warn.push('no goal sentence');
+      const all = d.querySelectorAll('.q').length, more = d.querySelectorAll('details.more .q').length, main = all - more;
+      r.q = main + ' + ' + more;
+      if (main < 4 || main > 5) r.warn.push(main + ' main questions (4 or 5 expected)');
+      if (more > 3) r.warn.push(more + ' deeper questions (at most 3 expected)');
+      const btn = [...d.querySelectorAll('.q .qa button')].filter((b) => b.textContent === 'Show');
+      for (const b of btn) { try { b.click(); } catch (e) { r.err.push('Show failed: ' + e.message); } }
+      await sleep(300);
+      const je2 = d.getElementById('jserr');
+      if (je2 && je2 !== je) r.err.push('after Show: ' + je2.textContent.trim().split('\n')[0]);
+      else if (je2 && !je && je2.textContent) r.err.push('after Show: ' + je2.textContent.trim().split('\n')[0]);
+    }
+    return r;
+  }
+
+  async function run() {
+    tb.innerHTML = ''; sum.textContent = 'running...';
+    const list = await pages();
+    let bad = 0, warn = 0;
+    for (const p of list) {
+      const r = await check(p);
+      const tr = document.createElement('tr');
+      const cls = r.err.length ? 'fail' : r.warn.length ? 'warn' : 'ok';
+      if (r.err.length) bad++; else if (r.warn.length) warn++;
+      tr.innerHTML = '<td>' + p.path + '</td><td class="' + cls + '">' + (r.err.length ? 'FAIL' : r.warn.length ? 'warn' : 'ok') + '</td><td>' + r.q + '</td><td>' + r.err.concat(r.warn).join('; ') + '</td>';
+      tb.append(tr);
+    }
+    sum.textContent = list.length + ' pages: ' + (list.length - bad - warn) + ' ok, ' + warn + ' with warnings, ' + bad + ' failed (theme ' + theme + ')';
+    document.title = 'check done: ' + bad + ' failed';
+    window.CHECK_RESULT = { pages: list.length, failed: bad, warnings: warn, summary: sum.textContent };
+  }
+  document.getElementById('run').onclick = run;
+  run();
+})();
+</script>
+</body>
+</html>

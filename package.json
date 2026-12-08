@@ -1,0 +1,15 @@
+{
+  "name": "learning-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive concept figures for university courses (static site, no dependencies).",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "serve": "node tools/serve.js",
+    "validate": "node tools/validate.js",
+    "test": "node tools/test.js",
+    "check": "node tools/check.js",
+    "new-course": "node tools/new-course.js",
+    "new-concept": "node tools/new-concept.js"
+  }
+}
